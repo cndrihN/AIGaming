@@ -2,6 +2,9 @@ package com.cndrih.aigaming
 
 import android.os.Bundle
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import coil.compose.AsyncImage
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.horizontalScroll
@@ -56,6 +59,8 @@ import com.cndrih.aigaming.domain.SportPredictionRouter
 import com.cndrih.aigaming.domain.GameAnalysisPlaybook
 import com.cndrih.aigaming.domain.MarketOutcomeQuote
 import com.cndrih.aigaming.domain.MarketValueAnalyzer
+import com.cndrih.aigaming.domain.BookmakerPayoutCalculator
+import com.cndrih.aigaming.domain.EventNameMatcher
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,6 +69,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.cndrih.aigaming.data.SecureApiKeyStore
+import com.cndrih.aigaming.data.OddsApiClient
+import com.cndrih.aigaming.data.OddsApiEvent
+import com.cndrih.aigaming.data.OddsApiSettings
+import com.cndrih.aigaming.data.OddsApiSettingsStore
+import com.cndrih.aigaming.data.BookmakerPlatformCatalog
 import com.cndrih.aigaming.ui.theme.AIGamingTheme
 import com.cndrih.aigaming.ui.theme.GreenPrimary
 
@@ -634,6 +644,17 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                         ),
                         evidenceQuality = record.result.evidenceQuality
                     )
+
+                    BookmakerComparisonCard(
+                        homeTeam = record.input.homeTeam,
+                        awayTeam = record.input.awayTeam,
+                        outcomeNames = listOf(record.input.homeTeam, "Draw", record.input.awayTeam),
+                        modelProbabilities = listOf(
+                            record.result.homeWinProbability,
+                            record.result.drawProbability,
+                            record.result.awayWinProbability
+                        )
+                    )
                 }
             }
             item {
@@ -939,6 +960,209 @@ private fun MarketValueComparisonCard(
     }
 }
 
+
+@Composable
+private fun BookmakerComparisonCard(
+    homeTeam: String,
+    awayTeam: String,
+    outcomeNames: List<String>,
+    modelProbabilities: List<Double>
+) {
+    val context = LocalContext.current
+    val settingsStore = remember { OddsApiSettingsStore(context.applicationContext) }
+    val settings = remember { settingsStore.settings() }
+    val apiKey = remember { settingsStore.apiKey() }
+    val scope = rememberCoroutineScope()
+    val predictedIndex = modelProbabilities.indices.maxByOrNull { modelProbabilities[it] } ?: 0
+    val predictedSelection = outcomeNames.getOrNull(predictedIndex).orEmpty()
+    val predictedProbability = modelProbabilities.getOrElse(predictedIndex) { 0.0 }
+    var stake by rememberSaveable(homeTeam, awayTeam) { mutableStateOf("10.00") }
+    var matchedEvent by remember(homeTeam, awayTeam) { mutableStateOf<OddsApiEvent?>(null) }
+    var retrievedAt by remember(homeTeam, awayTeam) { mutableStateOf<Long?>(null) }
+    var status by remember(homeTeam, awayTeam) {
+        mutableStateOf("Fetch bookmaker quotes for this exact event. Configure an Odds API key in Settings first.")
+    }
+    var loading by remember { mutableStateOf(false) }
+
+    val offers = matchedEvent?.bookmakers.orEmpty().mapNotNull { bookmaker ->
+        val market = bookmaker.markets.firstOrNull { it.key == "h2h" } ?: return@mapNotNull null
+        val selection = market.outcomes.firstOrNull {
+            EventNameMatcher.isSameSelection(predictedSelection, it.name)
+        } ?: return@mapNotNull null
+        Triple(
+            BookmakerPlatformCatalog.resolve(bookmaker.key, bookmaker.title),
+            selection,
+            bookmaker.lastUpdateEpochMs
+        )
+    }.sortedByDescending { it.second.decimalOdds }
+
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("BOOKMAKER COMPARISON", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                AssistChip(onClick = {}, label = { Text("External platforms") })
+            }
+            Text("Predicted outcome: " + predictedSelection + " · " + formatPercent(predictedProbability))
+            OutlinedTextField(
+                value = stake,
+                onValueChange = { stake = it },
+                label = { Text("Illustrative stake (PGK)") },
+                supportingText = { Text("Calculation only. This is not a suggested stake.") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                enabled = !loading,
+                onClick = {
+                    scope.launch {
+                        loading = true
+                        matchedEvent = null
+                        retrievedAt = null
+                        status = "Fetching the latest bookmaker prices…"
+                        try {
+                            val secret = apiKey.orEmpty()
+                            require(secret.isNotBlank()) { "Save an Odds API key in Settings before fetching bookmaker prices." }
+                            val snapshot = OddsApiClient().fetchEventOdds(
+                                apiKey = secret,
+                                sportKey = settings.sportKey,
+                                regions = settings.regions,
+                                markets = "h2h"
+                            )
+                            retrievedAt = snapshot.retrievedAtEpochMs
+                            matchedEvent = snapshot.events.firstOrNull {
+                                EventNameMatcher.isExactMatch(
+                                    requestedHome = homeTeam,
+                                    requestedAway = awayTeam,
+                                    feedHome = it.homeTeam,
+                                    feedAway = it.awayTeam
+                                )
+                            }
+                            status = if (matchedEvent == null) {
+                                "No exact event match was returned. Check the sport key and region in Settings; no unrelated prices are shown."
+                            } else {
+                                "Matched " + matchedEvent!!.homeTeam + " vs " + matchedEvent!!.awayTeam +
+                                    ". Prices are supplied by the configured odds feed."
+                            }
+                        } catch (error: Exception) {
+                            status = error.message ?: "Could not fetch bookmaker prices."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (loading) "Fetching…" else "Fetch latest bookmaker prices") }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            matchedEvent?.let { event ->
+                HorizontalDivider()
+                Text(event.homeTeam + " vs " + event.awayTeam, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Event time: " + java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
+                        .format(java.util.Date(event.commenceTimeEpochMs)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text("Current quotes for the highest-probability model outcome · H2H market")
+                val stakeValue = stake.toDoubleOrNull()
+                if (stakeValue == null || !stakeValue.isFinite() || stakeValue <= 0.0) {
+                    Text("Enter a valid positive PGK amount to calculate the illustrative payout.")
+                } else if (offers.isEmpty()) {
+                    Text("The matched event has no returned H2H price for '" + predictedSelection + "'.")
+                } else {
+                    offers.forEachIndexed { index, offer ->
+                        val platform = offer.first
+                        val quote = offer.second
+                        val updateTime = offer.third
+                        val estimate = runCatching {
+                            BookmakerPayoutCalculator.calculate(stakeValue, quote.decimalOdds)
+                        }.getOrNull()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (platform.logoUrl != null) {
+                                AsyncImage(
+                                    model = platform.logoUrl,
+                                    contentDescription = platform.displayName + " site icon",
+                                    modifier = Modifier.size(34.dp)
+                                )
+                            } else {
+                                Surface(
+                                    modifier = Modifier.size(34.dp),
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(platform.displayName.take(1).uppercase(), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(platform.displayName, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Odds " + String.format(java.util.Locale.US, "%.2f", quote.decimalOdds) + " · " + predictedSelection,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                if (estimate != null) {
+                                    Text(
+                                        "Gross return K" + String.format(java.util.Locale.US, "%.2f", estimate.grossReturn) +
+                                            " · Net profit K" + String.format(java.util.Locale.US, "%.2f", estimate.netProfit) + " if it wins",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                val effectiveUpdate = updateTime ?: retrievedAt
+                                if (effectiveUpdate != null) {
+                                    val stale = System.currentTimeMillis() - effectiveUpdate > 5 * 60 * 1000L
+                                    Text(
+                                        (if (updateTime == null) "Retrieved " else "Bookmaker updated ") +
+                                            java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+                                                .format(java.util.Date(effectiveUpdate)) +
+                                            (if (stale) " · Possibly stale" else ""),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (stale) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    "PNG access / authorization not verified",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary
+                                )
+                            }
+                            platform.website?.let { website ->
+                                TextButton(onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(website)))
+                                    }.onFailure {
+                                        status = "Could not open the platform website on this device."
+                                    }
+                                }) { Text("Open") }
+                            }
+                        }
+                        if (index < offers.lastIndex) HorizontalDivider()
+                    }
+                }
+                retrievedAt?.let {
+                    Text(
+                        "Feed retrieved " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+                            .format(java.util.Date(it)) + ". The odds feed does not confirm operator availability or licensing in PNG.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text(
+                "Prices can move or be suspended before an operator accepts a wager. Gross return includes the illustrative stake; net profit excludes it. Actual settlement, limits, fees, taxes and void rules are controlled by each operator. AIGaming does not place bets.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 private fun SportModelPendingCard(sport: SportDefinition) {
     Card(shape = RoundedCornerShape(20.dp)) {
@@ -1164,6 +1388,14 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
     var sportsApiKey by remember { mutableStateOf("") }
     var sportsStatus by remember { mutableStateOf("Add an API that permits automated fixture access.") }
     var sportsTesting by remember { mutableStateOf(false) }
+    val oddsStore = remember { OddsApiSettingsStore(context.applicationContext) }
+    val savedOddsSettings = remember { oddsStore.settings() }
+    var oddsApiSportKey by remember { mutableStateOf(savedOddsSettings.sportKey) }
+    var oddsApiRegions by remember { mutableStateOf(savedOddsSettings.regions) }
+    var oddsApiKey by remember { mutableStateOf("") }
+    var oddsApiStatus by remember { mutableStateOf("No Odds API connection tested in this session.") }
+    var oddsApiTesting by remember { mutableStateOf(false) }
+    var oddsApiSports by remember { mutableStateOf<List<com.cndrih.aigaming.data.OddsApiSport>>(emptyList()) }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -1395,6 +1627,96 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("LIVE BOOKMAKER ODDS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "Connect The Odds API to fetch current event prices and the bookmakers returning those prices. The API key is encrypted on this device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = oddsApiKey,
+                        onValueChange = { oddsApiKey = it },
+                        label = { Text("The Odds API key (blank keeps saved key)") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = oddsApiSportKey,
+                        onValueChange = { oddsApiSportKey = it },
+                        label = { Text("Sport key") },
+                        supportingText = { Text("Example: soccer_epl. Use the sport key returned by the provider.") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = oddsApiRegions,
+                        onValueChange = { oddsApiRegions = it },
+                        label = { Text("Bookmaker regions") },
+                        supportingText = { Text("Comma-separated, e.g. au,eu. This selects quote coverage, not user eligibility.") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            try {
+                                oddsStore.save(
+                                    OddsApiSettings(oddsApiSportKey.trim(), oddsApiRegions.trim()),
+                                    oddsApiKey.takeIf { it.isNotBlank() }
+                                )
+                                oddsApiKey = ""
+                                oddsApiStatus = "Odds API settings saved. API key is encrypted on this device."
+                            } catch (error: Exception) {
+                                oddsApiStatus = error.message ?: "Could not save Odds API settings."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Save bookmaker feed settings") }
+                    OutlinedButton(
+                        enabled = !oddsApiTesting,
+                        onClick = {
+                            scope.launch {
+                                oddsApiTesting = true
+                                oddsApiStatus = "Checking the Odds API and loading supported sport keys…"
+                                try {
+                                    val secret = oddsApiKey.takeIf { it.isNotBlank() } ?: oddsStore.apiKey().orEmpty()
+                                    val sports = OddsApiClient().fetchSports(secret)
+                                    oddsApiSports = sports.filter { it.active }
+                                    oddsApiStatus = "Connected. " + oddsApiSports.size +
+                                        " in-season sport keys returned. Use the exact key for the selected competition, such as soccer_epl."
+                                } catch (error: Exception) {
+                                    oddsApiStatus = "Odds API test failed: " + (error.message ?: error.javaClass.simpleName)
+                                } finally {
+                                    oddsApiTesting = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (oddsApiTesting) "Testing…" else "Test connection & load sport keys") }
+                    if (oddsApiSports.isNotEmpty()) {
+                        Text("Available sport keys", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        oddsApiSports.take(30).forEach { sport ->
+                            Text(sport.title + " · " + sport.key, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Text(oddsApiStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Bookmaker names and site icons appear only when the feed returns that operator for the event. The feed does not verify whether an operator is licensed or accepts customers in Papua New Guinea. Review local requirements and the operator's own terms. No bets are placed inside AIGaming.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                    TextButton(onClick = {
+                        runCatching { oddsStore.clearApiKey() }
+                        oddsApiKey = ""
+                        oddsApiStatus = "Saved Odds API key removed."
+                    }) { Text("Remove saved Odds API key") }
                 }
             }
         }
