@@ -3,6 +3,11 @@ package com.cndrih.aigaming.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import com.cndrih.aigaming.domain.SportScenarioInput
+import com.cndrih.aigaming.domain.SportRegistry
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -57,6 +62,21 @@ data class AiSportsResearchReport(
     val searchedQueries: List<String>,
     val toolCalls: Int,
     val retrievedAtEpochMs: Long
+)
+
+data class AiSportsFixtureResearchReport(
+    val fixtures: List<SportsFixture>,
+    val sources: List<SportsWebSource>,
+    val searchedQueries: List<String>,
+    val toolCalls: Int,
+    val retrievedAtEpochMs: Long
+)
+
+data class AiSportsScenarioEvidence(
+    val fixtureId: String,
+    val input: SportScenarioInput,
+    val evidenceSummary: String,
+    val sources: List<SportsWebSource>
 )
 
 data class SportsOddsQuote(
@@ -191,9 +211,9 @@ class BraveWebResearchClient(
         value?.trim()?.takeIf { it.startsWith("https://", true) && it.length <= 2048 }
 }
 
-/** OpenAI-compatible background agent with bounded, read-only web and image search functions. */
+/** OpenAI-compatible background agent with bounded, read-only public-web search tools. */
 class AiSportsResearchAgent(
-    private val web: BraveWebResearchClient = BraveWebResearchClient(),
+    private val web: PublicWebSearchClient = PublicWebSearchClient(),
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(65, TimeUnit.SECONDS)
@@ -223,7 +243,7 @@ class AiSportsResearchAgent(
             append("For players mode return 5–12 current squad members for the named team, or one detailed profile for one named player. ")
             append("Do not pad with guessed entries; empty entities are better than made-up profiles.")
         }
-        val run = execute(config, braveApiKey, query, system)
+        val run = execute(config, query, system)
         val json = extractJson(run.answer)
         val items = json?.optJSONArray("entities") ?: JSONArray()
         val imagesByUrl = run.images.associateBy { it.thumbnailUrl }
@@ -263,6 +283,196 @@ class AiSportsResearchAgent(
             toolCalls = run.toolCalls,
             retrievedAtEpochMs = System.currentTimeMillis()
         )
+    }
+
+    /** Public overload used by the app; no separate search API key is required. */
+    suspend fun research(
+        config: AiProviderConfig,
+        sport: String,
+        query: String,
+        mode: String
+    ): AiSportsResearchReport = research(config, "", sport, query, mode)
+
+    /**
+     * Search fixtures for up to five sports in one AI-assisted request. Only events
+     * tied to exact retrieved URLs, participant text and an explicit event date survive.
+     */
+    suspend fun researchFixtures(
+        config: AiProviderConfig,
+        sportIds: List<String>,
+        daysAhead: Int = 7
+    ): AiSportsFixtureResearchReport {
+        require(sportIds.isNotEmpty() && sportIds.size <= 5) { "Request one to five sports per refresh." }
+        require(daysAhead in 1..14) { "Fixture search window must be 1–14 days." }
+        val sports = sportIds.distinct().map { SportRegistry.requireById(it) }
+        val sportDescription = sports.joinToString(", ") { "${it.id} (${it.displayName})" }
+        val system = buildString {
+            append("You are AIGaming's fixture discovery and evidence extraction agent. ")
+            append("You MUST use search_web for every requested sport. Prefer official league, club, federation and competition fixture pages. ")
+            append("Distinguish a page's publication date from an event's scheduled date and timezone. ")
+            append("Never invent participants, competitions, kickoff times or statuses. Do not infer a kickoff time from a date-only source. ")
+            append("Only return fixtures where the retrieved source text explicitly contains both participants AND the event date. ")
+            append("Cite exact source URLs returned by search_web. Each fixture must cite a source that mentions both participants. ")
+            append("Use ISO-8601 timestamps with an explicit timezone. Only return genuinely scheduled or currently live events. ")
+            append("Return JSON only: {fixtures:[{sportId:string,competition:string,homeTeam:string,awayTeam:string,startTime:string,status:scheduled|live,sourceUrls:[string]}]}. ")
+            append("No scores, odds, predictions or placeholders. If evidence is insufficient, omit the event. ")
+            append("Requested sport IDs and names: ").append(sportDescription).append(". ")
+            append("Current date: ").append(java.time.LocalDate.now()).append(".")
+        }
+        val query = "Find genuinely scheduled or live fixtures for $sportDescription within the next $daysAhead days. Search each sport separately."
+        val run = execute(config, query, system)
+        val json = extractJson(run.answer)
+            ?: throw IllegalStateException("The AI did not return structured fixture data.")
+        val rows = json.optJSONArray("fixtures") ?: JSONArray()
+        val sourcesByUrl = run.sources.associateBy { it.url }
+        val now = System.currentTimeMillis()
+        val latestAllowed = now + daysAhead.toLong() * 24L * 60L * 60L * 1000L
+        val accepted = (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val sportId = row.optString("sportId").trim()
+            if (sports.none { it.id == sportId }) return@mapNotNull null
+            val home = row.optString("homeTeam").trim().take(120)
+            val away = row.optString("awayTeam").trim().take(120)
+            val competition = row.optString("competition").trim().take(160)
+            if (home.isBlank() || away.isBlank() || competition.isBlank() || home.equals(away, true)) {
+                return@mapNotNull null
+            }
+            val startText = row.optString("startTime").trim()
+            val startAt = runCatching { Instant.parse(startText).toEpochMilli() }.getOrNull()
+                ?: runCatching { OffsetDateTime.parse(startText).toInstant().toEpochMilli() }.getOrNull()
+                ?: return@mapNotNull null
+            if (startAt < now - 3L * 60L * 60L * 1000L || startAt > latestAllowed) return@mapNotNull null
+            val citedSources = stringArray(row.optJSONArray("sourceUrls"))
+                .distinct().mapNotNull { sourcesByUrl[it] }
+            if (citedSources.isEmpty()) return@mapNotNull null
+            val evidence = citedSources.joinToString(" ") { it.title + " " + it.snippets.joinToString(" ") }
+                .lowercase(Locale.ROOT)
+            if (!evidence.contains(home.lowercase(Locale.ROOT)) ||
+                !evidence.contains(away.lowercase(Locale.ROOT))) return@mapNotNull null
+            if (citedSources.none { source ->
+                val text = (source.title + " " + source.snippets.joinToString(" ")).lowercase(Locale.ROOT)
+                text.contains(home.lowercase(Locale.ROOT)) && text.contains(away.lowercase(Locale.ROOT))
+            }) return@mapNotNull null
+
+            val date = Instant.ofEpochMilli(startAt).atZone(ZoneId.of("UTC")).toLocalDate()
+            val dateForms = listOf(
+                date.toString(),
+                date.format(DateTimeFormatter.ofPattern("d MMM uuuu", Locale.ENGLISH)),
+                date.format(DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.ENGLISH)),
+                date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)),
+                date.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))
+            )
+            if (dateForms.none { evidence.contains(it.lowercase(Locale.ROOT)) }) return@mapNotNull null
+            val stableId = java.util.UUID.nameUUIDFromBytes(
+                "${sportId}|${home.lowercase(Locale.ROOT)}|${away.lowercase(Locale.ROOT)}|$startAt".toByteArray()
+            ).toString()
+            val requestedStatus = row.optString("status").lowercase(Locale.ROOT)
+            val status = if (requestedStatus == "live" && startAt <= now + 30L * 60L * 1000L) "live" else "scheduled"
+            SportsFixture(
+                id = stableId,
+                sport = sportId,
+                competition = competition,
+                homeTeam = home,
+                awayTeam = away,
+                startAtEpochMs = startAt,
+                status = status,
+                sourceUpdatedAtEpochMs = now,
+                odds = emptyList()
+            )
+        }.distinctBy { "${it.sport}|${it.homeTeam.lowercase(Locale.ROOT)}|${it.awayTeam.lowercase(Locale.ROOT)}|${it.startAtEpochMs}" }
+        return AiSportsFixtureResearchReport(accepted, run.sources, run.queries, run.toolCalls, now)
+    }
+
+    /**
+     * Requests auditable recent-form inputs for the transparent scenario engine.
+     * Entries with fewer than five sourced results on either side are discarded.
+     */
+    suspend fun researchScenarioInputs(
+        config: AiProviderConfig,
+        fixtures: List<SportsFixture>
+    ): List<AiSportsScenarioEvidence> {
+        if (fixtures.isEmpty()) return emptyList()
+        val candidates = fixtures.take(8)
+        val fixtureJson = JSONArray().apply {
+            candidates.forEach { fixture ->
+                put(JSONObject()
+                    .put("fixtureId", fixture.id)
+                    .put("sportId", fixture.sport)
+                    .put("competition", fixture.competition)
+                    .put("participantA", fixture.homeTeam)
+                    .put("participantB", fixture.awayTeam))
+            }
+        }
+        val system = buildString {
+            append("You are AIGaming's evidence analyst for sports predictions. Search public sources for each supplied matchup's latest completed results/form. ")
+            append("Use search_web separately for the teams/participants. Prefer official competitions, clubs, federations and reputable result archives. ")
+            append("Never invent statistics, sample sizes, ratings, injuries or form scores. Do not count future fixtures as completed results. ")
+            append("Require at least five recent completed results for EACH participant. If this cannot be verified, omit that fixture. ")
+            append("Return team strength ratings 0–100, recentForm/matchup/conditions -20–20, homeAdvantage 0–10, ratingUncertainty 80–300, ")
+            append("and matchesA/matchesB counts only when the retrieved sources support the sample. ")
+            append("Each row must cite two or more exact source URLs returned by search_web, and source snippets combined must mention both participants. ")
+            append("Return JSON only: {scenarios:[{fixtureId:string,sportId:string,strengthA:number,strengthB:number,")
+            append("recentFormA:number,recentFormB:number,matchupA:number,matchupB:number,conditionsA:number,conditionsB:number,")
+            append("homeAdvantage:number,matchesA:integer,matchesB:integer,ratingUncertainty:number,")
+            append("evidenceSummary:string,sourceUrls:[string]}]}.")
+        }
+        val run = execute(config,
+            "Research recent completed form for these upcoming fixtures and build evidence-backed inputs: $fixtureJson",
+            system)
+        val rows = extractJson(run.answer)?.optJSONArray("scenarios") ?: return emptyList()
+        val sourceByUrl = run.sources.associateBy { it.url }
+        val fixtureById = candidates.associateBy { it.id }
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val fixture = fixtureById[row.optString("fixtureId")] ?: return@mapNotNull null
+            if (row.optString("sportId") != fixture.sport) return@mapNotNull null
+            val sources = stringArray(row.optJSONArray("sourceUrls")).distinct()
+                .mapNotNull { sourceByUrl[it] }
+            if (sources.size < 2) return@mapNotNull null
+            val evidence = sources.joinToString(" ") { it.title + " " + it.snippets.joinToString(" ") }
+                .lowercase(Locale.ROOT)
+            if (!evidence.contains(fixture.homeTeam.lowercase(Locale.ROOT)) ||
+                !evidence.contains(fixture.awayTeam.lowercase(Locale.ROOT))) return@mapNotNull null
+            val matchesA = row.optInt("matchesA", 0)
+            val matchesB = row.optInt("matchesB", 0)
+            if (matchesA < 5 || matchesB < 5) return@mapNotNull null
+            val values = listOf(
+                row.optDouble("strengthA", Double.NaN), row.optDouble("strengthB", Double.NaN),
+                row.optDouble("recentFormA", Double.NaN), row.optDouble("recentFormB", Double.NaN),
+                row.optDouble("matchupA", 0.0), row.optDouble("matchupB", 0.0),
+                row.optDouble("conditionsA", 0.0), row.optDouble("conditionsB", 0.0),
+                row.optDouble("homeAdvantage", 0.0), row.optDouble("ratingUncertainty", 150.0)
+            )
+            if (values.any { !it.isFinite() }) return@mapNotNull null
+            val now = System.currentTimeMillis()
+            val input = runCatching {
+                SportScenarioInput(
+                    sportId = fixture.sport,
+                    participantA = fixture.homeTeam,
+                    participantB = fixture.awayTeam,
+                    strengthA = values[0],
+                    strengthB = values[1],
+                    recentFormA = values[2],
+                    recentFormB = values[3],
+                    matchupA = values[4],
+                    matchupB = values[5],
+                    conditionsA = values[6],
+                    conditionsB = values[7],
+                    homeAdvantage = values[8],
+                    matchesA = matchesA,
+                    matchesB = matchesB,
+                    dataAgeMinutes = 0L,
+                    ratingUncertainty = values[9]
+                )
+            }.getOrNull() ?: return@mapNotNull null
+            AiSportsScenarioEvidence(
+                fixtureId = fixture.id,
+                input = input,
+                evidenceSummary = row.optString("evidenceSummary").trim().take(800)
+                    .ifBlank { "AI-extracted from public source evidence." },
+                sources = sources
+            )
+        }
     }
 
     suspend fun researchOdds(
@@ -396,7 +606,6 @@ class AiSportsResearchAgent(
 
     private suspend fun execute(
         config: AiProviderConfig,
-        braveApiKey: String,
         userQuery: String,
         systemPrompt: String
     ): AgentRun = withTimeout(100_000L) {
@@ -434,21 +643,17 @@ class AiSportsResearchAgent(
                     when (name) {
                         "search_web" -> {
                             val freshness = args.optString("freshness").takeIf { it in setOf("pd", "pw", "pm", "py") }
-                            val found = web.searchContext(braveApiKey, q, freshness)
+                            val found = web.search(q, freshness)
                             found.forEach { sources[it.url] = it }
                             sourceJson(found)
                         }
                         "search_recent_news" -> {
                             val freshness = args.optString("freshness", "pw").takeIf { it in setOf("pd", "pw", "pm") } ?: "pw"
-                            val found = web.searchContext(braveApiKey, "latest sports news: " + q, freshness)
+                            val found = web.search("latest sports news: " + q, freshness)
                             found.forEach { sources[it.url] = it }
                             sourceJson(found)
                         }
-                        "search_images" -> {
-                            val found = web.searchImages(braveApiKey, q)
-                            found.forEach { images[it.thumbnailUrl] = it }
-                            imageJson(found)
-                        }
+                        "search_images" -> JSONObject().put("images", JSONArray())
                         else -> JSONObject().put("error", "Unknown read-only function.")
                     }
                 } catch (error: Exception) {
@@ -485,7 +690,7 @@ class AiSportsResearchAgent(
                 "AI endpoints must use HTTPS. Only the exact Android emulator host 10.0.2.2 is allowed over HTTP."
             }
             val payload = JSONObject().put("model", config.model).put("messages", messages)
-                .put("temperature", 0.1).put("max_tokens", 2200)
+                .put("temperature", 0.1).put("max_tokens", 6000)
             if (enableTools) {
                 payload.put("tools", toolDefinitions())
                 payload.put(
@@ -514,9 +719,8 @@ class AiSportsResearchAgent(
         }
 
     private fun toolDefinitions(): JSONArray = JSONArray()
-        .put(tool("search_web", "Search web pages and return extracted source-linked content. Prefer official team, league, federation and statistics sites.", true))
-        .put(tool("search_recent_news", "Search recent news for team/player availability, injuries, suspensions, transfers, selection and form.", true))
-        .put(tool("search_images", "Find team crests and player portraits. Return only secure thumbnail URLs and source pages.", false))
+        .put(tool("search_web", "Search publicly accessible web pages and return source-linked evidence. Prefer official team, league, federation and statistics sites.", true))
+        .put(tool("search_recent_news", "Search recent public news for team/player availability, injuries, suspensions, transfers, selection and form.", true))
 
     private fun tool(name: String, description: String, freshness: Boolean): JSONObject {
         val properties = JSONObject().put("query", JSONObject().put("type", "string"))
