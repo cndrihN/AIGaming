@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -31,11 +32,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.cndrih.aigaming.data.AiProviderConfig
 import com.cndrih.aigaming.data.OpenAiCompatibleClient
+import com.cndrih.aigaming.data.PredictionHistoryStore
+import com.cndrih.aigaming.domain.EvidenceQuality
+import com.cndrih.aigaming.domain.MatchOutcome
+import com.cndrih.aigaming.domain.PredictionEngine
+import com.cndrih.aigaming.domain.PredictionInput
+import com.cndrih.aigaming.domain.PredictionMetrics
+import com.cndrih.aigaming.domain.PredictionRecord
+import com.cndrih.aigaming.domain.PredictionResult
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.cndrih.aigaming.data.SecureApiKeyStore
 import com.cndrih.aigaming.ui.theme.AIGamingTheme
@@ -298,32 +308,224 @@ private fun OddsChip(label: String, value: String, modifier: Modifier = Modifier
 
 @Composable
 private fun PredictionsScreen(modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val context = LocalContext.current
+    val historyStore = remember { PredictionHistoryStore(context.applicationContext) }
+    var history by remember { mutableStateOf(historyStore.recent(100)) }
+    var latest by remember { mutableStateOf<PredictionRecord?>(null) }
+    var homeTeam by rememberSaveable { mutableStateOf("") }
+    var awayTeam by rememberSaveable { mutableStateOf("") }
+    var homeXg by rememberSaveable { mutableStateOf("") }
+    var awayXg by rememberSaveable { mutableStateOf("") }
+    var status by remember { mutableStateOf("Enter expected goals to run a transparent scenario.") }
+
+    val metrics = remember(history) { PredictionMetrics.from(history) }
+
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         item {
             Text("Prediction lab", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Evidence-led estimates with visible uncertainty.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("An explainable Poisson xG baseline—not a guaranteed outcome.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("ANALYSIS WORKFLOW", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    listOf("1. Select a fixture and market", "2. Validate team and market data", "3. Calculate a statistical baseline", "4. Add optional AI explanation", "5. Track the result and calibration").forEach {
-                        Text(it, style = MaterialTheme.typography.bodyMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("MANUAL SCENARIO INPUT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        AssistChip(onClick = {}, label = { Text("No live feed") })
+                    }
+                    OutlinedTextField(
+                        value = homeTeam,
+                        onValueChange = { homeTeam = it },
+                        label = { Text("Home team") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = awayTeam,
+                        onValueChange = { awayTeam = it },
+                        label = { Text("Away team") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = homeXg,
+                            onValueChange = { homeXg = it },
+                            label = { Text("Home xG") },
+                            supportingText = { Text("0.0–8.0") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = awayXg,
+                            onValueChange = { awayXg = it },
+                            label = { Text("Away xG") },
+                            supportingText = { Text("0.0–8.0") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            try {
+                                val input = PredictionInput(
+                                    homeTeam = homeTeam.trim(),
+                                    awayTeam = awayTeam.trim(),
+                                    homeExpectedGoals = homeXg.toDoubleOrNull()
+                                        ?: throw IllegalArgumentException("Enter a valid home xG value."),
+                                    awayExpectedGoals = awayXg.toDoubleOrNull()
+                                        ?: throw IllegalArgumentException("Enter a valid away xG value."),
+                                    homeMatchesUsed = 0,
+                                    awayMatchesUsed = 0,
+                                    dataAgeMinutes = 0
+                                )
+                                val result = PredictionEngine.predict(input)
+                                val record = PredictionRecord.create(input, result)
+                                historyStore.save(record)
+                                latest = record
+                                history = historyStore.recent(100)
+                                status = "Scenario calculated and saved locally."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Could not calculate this scenario."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Generate & save scenario") }
+                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "This screen does not fetch fixtures or calculate xG from team data. Results depend entirely on the numbers you enter and are marked LIMITED evidence.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        latest?.let { record ->
+            item {
+                PredictionResultCard(record.result, record.input.homeTeam, record.input.awayTeam)
+            }
+        }
+        item {
+            Text("Local prediction history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        if (history.isEmpty()) {
+            item {
+                Text("Your saved scenarios will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    history.take(8).forEach { record ->
+                        PredictionHistoryCard(
+                            record = record,
+                            onSettle = { outcome ->
+                                historyStore.settle(record.id, outcome)
+                                history = historyStore.recent(100)
+                            }
+                        )
                     }
                 }
             }
         }
         item {
-            Card(shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Casino, null, tint = MaterialTheme.colorScheme.primary)
-                    Text("No live predictions yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Connect a licensed sports-data source and configure an AI provider to generate evidence-backed analysis. No pick is guaranteed.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("TRACKING SNAPSHOT · LAST 100", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("Settled predictions: ${metrics.settledCount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (metrics.accuracy == null) "Accuracy: awaiting settled results"
+                        else "Accuracy: ${formatPercent(metrics.accuracy)}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        if (metrics.brierScore == null) "Brier score: awaiting settled results"
+                        else "Multiclass Brier score: ${String.format(java.util.Locale.US, "%.3f", metrics.brierScore)} (lower is better)",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             }
         }
     }
 }
+
+@Composable
+private fun PredictionResultCard(result: PredictionResult, homeTeam: String, awayTeam: String) {
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("SCENARIO OUTPUT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(result.modelName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Evidence quality: ${result.evidenceQuality.name}", style = MaterialTheme.typography.labelMedium)
+            HorizontalDivider()
+            Text("1X2 probabilities", fontWeight = FontWeight.Bold)
+            ProbabilityLine(homeTeam + " win", result.homeWinProbability)
+            ProbabilityLine("Draw", result.drawProbability)
+            ProbabilityLine(awayTeam + " win", result.awayWinProbability)
+            HorizontalDivider()
+            ProbabilityLine("Over 2.5 goals", result.over25Probability)
+            ProbabilityLine("Both teams to score", result.bothTeamsToScoreProbability)
+            Text("Most likely scorelines", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(
+                result.mostLikelyScores.joinToString("  ·  ") {
+                    "${it.homeGoals}-${it.awayGoals} (${formatPercent(it.probability)})"
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                "The model assumes independent Poisson goal counts. It does not account for lineups, injuries, venue, weather, game state or unverified form data.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProbabilityLine(label: String, probability: Double) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(formatPercent(probability), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PredictionHistoryCard(record: PredictionRecord, onSettle: (MatchOutcome) -> Unit) {
+    Card(shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                record.input.homeTeam + " vs " + record.input.awayTeam,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "xG ${record.input.homeExpectedGoals}–${record.input.awayExpectedGoals} · Home ${formatPercent(record.result.homeWinProbability)} · Draw ${formatPercent(record.result.drawProbability)} · Away ${formatPercent(record.result.awayWinProbability)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (record.actualOutcome == null) {
+                Text("Mark the verified match result:", style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onSettle(MatchOutcome.HOME_WIN) }) { Text("Home win") }
+                    TextButton(onClick = { onSettle(MatchOutcome.DRAW) }) { Text("Draw") }
+                    TextButton(onClick = { onSettle(MatchOutcome.AWAY_WIN) }) { Text("Away win") }
+                }
+            } else {
+                Text(
+                    "Settled result: ${record.actualOutcome.name.replace('_', ' ')}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+private fun formatPercent(value: Double): String =
+    String.format(java.util.Locale.US, "%.1f%%", value * 100.0)
 
 @Composable
 private fun InsightsScreen(modifier: Modifier = Modifier) {
