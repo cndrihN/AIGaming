@@ -14,6 +14,8 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 - Configurable OpenAI-compatible API settings and encrypted local API-key storage.
 - Initial The Odds API v4 H2H adapter, sport-key discovery, encrypted odds-feed credential storage, exact event matching, response-driven bookmaker cards and hypothetical payout calculation. Current feed coverage and PNG operator availability are not the same thing.
 - Added an HTTPS licensed-history gateway client with explicit historical-results and app-display entitlement checks; upstream Sportradar/SportsDataIO credentials remain server-side.
+- Added named OpenAI-compatible profiles with independent encrypted credential slots, active-profile selection, profile deletion and migration of the previous single-provider settings.
+- Added explicit JSON alias mapping input, licensed history sync controls, canonical event/result ingestion, a local verified football-history cache and a Prediction Lab route that derives venue-adjusted xG through FootballPredictionInputFactory when both teams resolve. Manual xG remains the fallback and unresolved identities are never guessed.
 - Added deterministic participant/competition alias resolution using provider IDs and normalized exact aliases; ambiguous and unknown identities are excluded from model identity.
 - Added verified finished-event ingestion, canonical event/result persistence and a football mapper that emits only fully resolved scorelines into the existing Poisson history input contract.
 - Added optional currencyapi.com integration and Settings controls for a configurable HTTPS endpoint, hourly/15-minute/60-second plan cadence, encrypted API-key storage and daily ExchangeRate-API fallback. A paid subscription is not assumed.
@@ -24,7 +26,7 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 ### M0 — Build and quality gate
 - Fix all compile and unit-test regressions, including sparse/zero-scoring football samples.
 - Run the complete test suite and publish a debug APK artifact only after all checks pass.
-- Add Compose UI tests for the sport selector, playbook expansion, model-ready/pending states, market calculator and dark/light mode.
+- Add Compose UI tests for the sport selector, playbook expansion, model-ready/pending states, market calculator, provider profile switching and dark/light mode.
 - Do not merge the feature PR while CI or artifact verification is failing.
 
 ### M1 — Canonical multi-sport event data
