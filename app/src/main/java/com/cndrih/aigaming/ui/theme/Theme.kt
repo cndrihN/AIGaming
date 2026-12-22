@@ -72,7 +72,8 @@ fun AIGamingTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
     val view = LocalView.current
     val activity = view.context.findActivity()
     if (activity != null && !view.isInEditMode) {
-        val systemBarColor = MaterialTheme.colorScheme.background.toArgb()
+        // System bars follow the toolbar/bottom-navigation surface, not the page background.
+        val systemBarColor = MaterialTheme.colorScheme.surface.toArgb()
         SideEffect {
             WindowCompat.getInsetsController(activity.window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
