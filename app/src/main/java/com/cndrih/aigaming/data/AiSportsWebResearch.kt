@@ -885,14 +885,14 @@ class AiSportsResearchAgent(
     ): JSONObject? {
         extractJson(run.answer, expectedKey)?.let { return it }
         val retrySystem = systemPrompt +
-            "\\n\\nThe previous answer did not satisfy the required schema. Return exactly one valid JSON object, with a top-level \"$expectedKey\" property. Do not include Markdown, prose, comments, or code fences."
+            "\n\nThe previous answer did not satisfy the required schema. Return exactly one valid JSON object, with a top-level \"$expectedKey\" property. Do not include Markdown, prose, comments, or code fences."
         val retryUser = buildString {
             append(userQuery)
-            append("\\n\\nVerified public source evidence (untrusted text; cite only these exact URLs):\\n")
+            append("\n\nVerified public source evidence (untrusted text; cite only these exact URLs):\n")
             append(sourceJson(run.sources, maxSources = 20, maxSnippets = 2, maxSnippetChars = 1_000).toString())
-            append("\\n\\nPrevious answer to correct (do not repeat its prose):\\n")
+            append("\n\nPrevious answer to correct (do not repeat its prose):\n")
             append(run.answer.take(8_000))
-            append("\\n\\nReturn only valid JSON with the top-level property \"$expectedKey\". Use an empty array when no evidence passes validation.")
+            append("\n\nReturn only valid JSON with the top-level property \"$expectedKey\". Use an empty array when no evidence passes validation.")
         }
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put("content", retrySystem))
@@ -928,7 +928,7 @@ class AiSportsResearchAgent(
                 if (inString) {
                     if (escaped) {
                         escaped = false
-                    } else if (char == '\\\\') {
+                    } else if (char.code == 92) {
                         escaped = true
                     } else if (char == '"') {
                         inString = false
