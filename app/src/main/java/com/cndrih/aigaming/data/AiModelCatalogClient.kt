@@ -2,6 +2,7 @@ package com.cndrih.aigaming.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -67,8 +68,11 @@ class AiModelCatalogClient(
             .removeSuffix("/chat/completions")
             .removeSuffix("/models")
             .trimEnd('/')
-        require(base.startsWith("https://") || base.startsWith("http://10.0.2.2")) {
-            "AI endpoints must use HTTPS. Only the Android emulator's 10.0.2.2 local host is allowed over HTTP."
+        val parsed = base.toHttpUrlOrNull()
+        require(parsed != null && (
+            parsed.scheme == "https" || (parsed.scheme == "http" && parsed.host == "10.0.2.2")
+        )) {
+            "AI endpoints must use HTTPS. Only the exact Android emulator host 10.0.2.2 is allowed over HTTP."
         }
         return base
     }
