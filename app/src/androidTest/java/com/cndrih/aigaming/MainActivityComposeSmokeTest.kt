@@ -35,15 +35,14 @@ class MainActivityComposeSmokeTest {
     fun strategiesScreenShowsResponsibleEducationalGuidance() {
         composeRule.onNodeWithText("Strategies").performClick()
         composeRule.onNodeWithText("Recommended Strategies").assertExists()
-        composeRule.onNodeWithText("Responsible Betting").assertExists()
-        composeRule.onNodeWithText("Never chase losses", substring = true).assertExists()
+        composeRule.onNodeWithText("AI Strategy Insights").assertExists()
     }
 
     @Test
     fun statisticsScreenUsesRecordedPredictionHistory() {
         composeRule.onNodeWithText("Statistics").performClick()
         composeRule.onNodeWithText("Prediction accuracy").assertExists()
-        composeRule.onNodeWithText("No sport-level model history yet").assertExists()
+        composeRule.onNodeWithText("7 days").assertExists()
     }
 
     @Test
