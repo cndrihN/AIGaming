@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
  * Only documented event, bookmaker and market fields are consumed.
  */
 class OddsApiClient(
+    private val baseUrl: String = "https://api.the-odds-api.com",
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -23,7 +24,7 @@ class OddsApiClient(
 ) {
     suspend fun fetchSports(apiKey: String): List<OddsApiSport> = withContext(Dispatchers.IO) {
         require(apiKey.isNotBlank()) { "The Odds API key is required." }
-        val url = "$BASE_URL/v4/sports".toHttpUrlOrNull()
+        val url = "${baseUrl.trimEnd('/')}/v4/sports".toHttpUrlOrNull()
             ?: throw IllegalStateException("The Odds API URL is invalid.")
         val payload = execute(url.toString(), apiKey)
         val array = parseArray(payload)
@@ -56,7 +57,7 @@ class OddsApiClient(
             "Market key is invalid."
         }
 
-        val url = ("$BASE_URL/v4/sports/$sportKey/odds").toHttpUrlOrNull()
+        val url = ("${baseUrl.trimEnd('/')}/v4/sports/$sportKey/odds").toHttpUrlOrNull()
             ?.newBuilder()
             ?.addQueryParameter("regions", regions.trim())
             ?.addQueryParameter("markets", markets.trim())
@@ -158,7 +159,4 @@ class OddsApiClient(
             ?: value.toLongOrNull()
     }
 
-    private companion object {
-        const val BASE_URL = "https://api.the-odds-api.com"
-    }
 }
