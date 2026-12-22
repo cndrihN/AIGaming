@@ -43,7 +43,7 @@ data class CricketPredictionInput(
         require(homeConditionsAdjustmentRuns in -60.0..60.0 && awayConditionsAdjustmentRuns in -60.0..60.0)
         require(testDrawPropensity in 0.0..0.75)
         require(homeMatchesUsed >= 0 && awayMatchesUsed >= 0 && dataAgeMinutes >= 0)
-        require((tossWinner == null && tossDecision == null) || (tossWinner in setOf(homeTeam, awayTeam) && tossDecision != null))
+        require((tossWinner == null && tossDecision == null) || ((tossWinner == homeTeam || tossWinner == awayTeam) && tossDecision != null))
     }
 }
 
