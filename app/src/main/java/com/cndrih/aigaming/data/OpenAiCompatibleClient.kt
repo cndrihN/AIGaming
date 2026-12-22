@@ -2,6 +2,7 @@ package com.cndrih.aigaming.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -40,8 +41,11 @@ class OpenAiCompatibleClient(
             require(config.apiKeyHeader.matches(Regex("[A-Za-z0-9-]{1,64}"))) { "API key header is invalid." }
             require(!config.apiKeyPrefix.contains('\n') && !config.apiKeyPrefix.contains('\r')) { "API key prefix is invalid." }
             val base = config.baseUrl.trim().trimEnd('/')
-            require(base.startsWith("https://") || base.startsWith("http://10.0.2.2")) {
-                "Remote AI endpoints must use HTTPS."
+            val endpoint = base.toHttpUrlOrNull()
+            require(endpoint != null && (
+                endpoint.scheme == "https" || (endpoint.scheme == "http" && endpoint.host == "10.0.2.2")
+            )) {
+                "AI endpoints must use HTTPS. Only the exact Android emulator host 10.0.2.2 is allowed over HTTP."
             }
             val messages = JSONArray()
                 .put(JSONObject().put("role", "system").put("content", systemPrompt))
