@@ -20,16 +20,16 @@ A native Android sports research and prediction companion. AIGaming combines per
 - Fixture dashboard with clearly labelled demo fixtures and configurable normalized sports-feed profiles.
 - Local fixture/odds cache and prediction history.
 - Poisson football scoreline baseline for 1X2, totals, BTTS and likely scorelines.
-- Venue-aware, shrinkage-adjusted football expected-goals baseline (FootballStrengthEstimator) with explicit sample/evidence quality.
+- HistoricalFootballMatch, FootballHistoryAggregator, FootballStrengthEstimator and FootballPredictionInputFactory: a pure, tested domain pipeline from completed results to venue-specific xG and Poisson input.
 - OpenAI-compatible Chat Completions client and encrypted API-key storage.
 - Settled-outcome accuracy and Brier score reporting.
 
-The football strength estimator is a pure domain component. Historical result ingestion, team aggregation, fixture-to-prediction UI wiring, recency weighting and backtesting remain integration milestones; the app must not imply those data are already connected.
+Historical results ingestion from providers, persistence, team alias mapping, fixture-to-Prediction-Lab UI wiring, recency weighting and backtesting remain integration milestones. The app must not imply historical data are already connected to the dashboard.
 
 ## Remaining major milestones
 1. Fix and keep CI green; add persistence, provider and Compose UI integration tests.
-2. Historical results ingestion with canonical team/competition IDs and provenance.
-3. Automatic team aggregates, xG generation and fixture-to-Prediction-Lab workflow.
+2. Licensed historical results adapters, persistent match store, canonical team aliases and competition/season mapping.
+3. Fixture selection workflow that syncs relevant history and automatically generates xG from the tested domain pipeline.
 4. Walk-forward backtesting, calibration, log loss and bookmaker-implied benchmarks.
 5. Provider-specific licensed adapters for fixtures, results, odds, lineups and injuries.
 6. Separate sport-specific models for basketball, tennis, cricket, rugby and other sports.
