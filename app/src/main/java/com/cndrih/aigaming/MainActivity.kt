@@ -34,7 +34,7 @@ import com.cndrih.aigaming.data.AiProviderConfig
 import com.cndrih.aigaming.data.OpenAiCompatibleClient
 import com.cndrih.aigaming.data.PredictionHistoryStore
 import com.cndrih.aigaming.data.NormalizedSportsDataClient
-import com.cndrih.aigaming.data.SportsDataProviderProfile
+import com.cndrih.aigaming.data.SportsProviderProfile
 import com.cndrih.aigaming.data.SportsProviderProfileStore
 import com.cndrih.aigaming.domain.EvidenceQuality
 import com.cndrih.aigaming.domain.MatchOutcome
@@ -748,7 +748,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                     .trim('-', '.', '_')
                                     .take(64)
                                     .let { if (it.length < 2) "provider-$it" else it }
-                                val profile = SportsDataProviderProfile(
+                                val profile = SportsProviderProfile(
                                     id = id,
                                     name = sportsProviderName.trim(),
                                     baseUrl = sportsBaseUrl.trim().trimEnd('/'),
@@ -778,7 +778,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                         .trim('-', '.', '_')
                                         .take(64)
                                         .let { if (it.length < 2) "provider-$it" else it }
-                                    val profile = SportsDataProviderProfile(
+                                    val profile = SportsProviderProfile(
                                         id = id,
                                         name = sportsProviderName.trim(),
                                         baseUrl = sportsBaseUrl.trim().trimEnd('/'),
