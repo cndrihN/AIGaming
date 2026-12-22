@@ -377,7 +377,8 @@ class AiSportsResearchAgent(
                 startAtEpochMs = startAt,
                 status = status,
                 sourceUpdatedAtEpochMs = now,
-                odds = emptyList()
+                odds = emptyList(),
+                sourceUrls = citedSources.map { it.url }
             )
         }.distinctBy { "${it.sport}|${it.homeTeam.lowercase(Locale.ROOT)}|${it.awayTeam.lowercase(Locale.ROOT)}|${it.startAtEpochMs}" }
         return AiSportsFixtureResearchReport(accepted, run.sources, run.queries, run.toolCalls, now)
