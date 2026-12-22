@@ -39,8 +39,8 @@ fun TeamsPlayersHub(sport: String) {
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Search the web for current teams, squads and player profiles.") }
 
-    fun research() {
-        if (query.isBlank()) {
+    fun research(searchQuery: String = query, selectedMode: String = mode) {
+        if (searchQuery.isBlank()) {
             status = "Enter a team, player or competition to research."
             return
         }
@@ -58,8 +58,8 @@ fun TeamsPlayersHub(sport: String) {
                     config = AiProviderConfig(aiProfile.baseUrl, aiProfile.model, aiKey, aiProfile.apiKeyHeader, aiProfile.apiKeyPrefix),
                     braveApiKey = webKey,
                     sport = sport,
-                    query = query.trim(),
-                    mode = mode
+                    query = searchQuery.trim(),
+                    mode = selectedMode
                 )
                 report = result
                 status = "Research complete · " + result.entities.size + " verified profile cards · " +
@@ -117,10 +117,11 @@ fun TeamsPlayersHub(sport: String) {
                     items(data.entities, key = { it.id }) { entity ->
                         if (entity.kind == "team") {
                             ResearchTeamCard(entity) {
-                                query = entity.name + " current squad players"
+                                val squadQuery = entity.name + " current squad players"
+                                query = squadQuery
                                 mode = "players"
                                 report = null
-                                research()
+                                research(squadQuery, "players")
                             }
                         } else {
                             ResearchPlayerCard(entity) { selectedEntity = entity }
