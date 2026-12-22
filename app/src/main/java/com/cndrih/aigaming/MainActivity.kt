@@ -1,6 +1,7 @@
 package com.cndrih.aigaming
 
 import android.os.Bundle
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.horizontalScroll
@@ -516,6 +517,8 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                                 val record = PredictionRecord.create(input, result)
                                 historyStore.save(record)
                                 latest = record
+                                aiExplanation = null
+                                aiStatus = ""
                                 history = historyStore.recent(100)
                                 status = "Scenario calculated and saved locally."
                             } catch (error: Exception) {
@@ -535,7 +538,28 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
         }
         latest?.let { record ->
             item {
-                PredictionResultCard(record.result, record.input.homeTeam, record.input.awayTeam)
+                PredictionResultCard(
+                    result = record.result,
+                    homeTeam = record.input.homeTeam,
+                    awayTeam = record.input.awayTeam,
+                    aiExplanation = aiExplanation,
+                    aiStatus = aiStatus,
+                    explaining = explaining,
+                    onExplain = {
+                        scope.launch {
+                            explaining = true
+                            aiStatus = "Requesting a constrained model explanation…"
+                            try {
+                                aiExplanation = requestPredictionExplanation(context, record)
+                                aiStatus = "Explanation generated. The statistical probabilities were not changed."
+                            } catch (error: Exception) {
+                                aiStatus = "AI explanation failed: " + (error.message ?: error.javaClass.simpleName)
+                            } finally {
+                                explaining = false
+                            }
+                        }
+                    }
+                )
             }
         }
         item {
@@ -581,8 +605,48 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
     }
 }
 
+private suspend fun requestPredictionExplanation(context: Context, record: PredictionRecord): String {
+    val prefs = context.getSharedPreferences("provider_settings", Context.MODE_PRIVATE)
+    val apiKey = SecureApiKeyStore(context).read()
+        ?: throw IllegalStateException("Save an AI API key in Settings first.")
+    val config = AiProviderConfig(
+        baseUrl = prefs.getString("base_url", "https://api.openai.com/v1").orEmpty(),
+        model = prefs.getString("model", "").orEmpty(),
+        apiKey = apiKey,
+        apiKeyHeader = prefs.getString("ai_key_header", "Authorization").orEmpty(),
+        apiKeyPrefix = prefs.getString("ai_key_prefix", "Bearer ").orEmpty()
+    )
+    val prompt = buildString {
+        append("Match: ").append(record.input.homeTeam).append(" vs ").appendLine(record.input.awayTeam)
+        append("Home xG entered: ").appendLine(record.input.homeExpectedGoals)
+        append("Away xG entered: ").appendLine(record.input.awayExpectedGoals)
+        append("Home win probability: ").appendLine(formatPercent(record.result.homeWinProbability))
+        append("Draw probability: ").appendLine(formatPercent(record.result.drawProbability))
+        append("Away win probability: ").appendLine(formatPercent(record.result.awayWinProbability))
+        append("Over 2.5 probability: ").appendLine(formatPercent(record.result.over25Probability))
+        append("Both teams to score probability: ").appendLine(formatPercent(record.result.bothTeamsToScoreProbability))
+        append("Evidence quality: ").appendLine(record.result.evidenceQuality.name)
+        append("Model: ").appendLine(record.result.modelName)
+        appendLine()
+        append("Explain the mathematical implications and uncertainty using only these inputs. The xG values were manually entered and are not independently verified. Do not invent form, injuries, lineups, weather, news or odds. Do not alter probabilities, recommend a wager, or claim certainty. State that this is limited scenario analysis.")
+    }
+    val response = OpenAiCompatibleClient().complete(
+        config = config,
+        systemPrompt = "Explain supplied sports model outputs conservatively. Treat provided values as the entire evidence base. Never fabricate missing facts or promise an outcome.",
+        userPrompt = prompt
+    )
+    return response.text
+}
 @Composable
-private fun PredictionResultCard(result: PredictionResult, homeTeam: String, awayTeam: String) {
+private fun PredictionResultCard(
+    result: PredictionResult,
+    homeTeam: String,
+    awayTeam: String,
+    aiExplanation: String?,
+    aiStatus: String,
+    explaining: Boolean,
+    onExplain: () -> Unit
+) {
     Card(shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("SCENARIO OUTPUT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -608,6 +672,19 @@ private fun PredictionResultCard(result: PredictionResult, homeTeam: String, awa
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            OutlinedButton(
+                onClick = onExplain,
+                enabled = !explaining,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (explaining) "Generating explanation…" else "Generate AI explanation") }
+            if (aiStatus.isNotBlank()) {
+                Text(aiStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            aiExplanation?.let { explanation ->
+                HorizontalDivider()
+                Text("AI EXPLANATION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(explanation, style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }
