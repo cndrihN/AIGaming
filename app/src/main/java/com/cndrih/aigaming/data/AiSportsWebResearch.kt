@@ -449,6 +449,12 @@ class AiSportsResearchAgent(
             )
             if (values.any { !it.isFinite() }) return@mapNotNull null
             val now = System.currentTimeMillis()
+            val oldestPublishedAt = sources.mapNotNull { it.fetchedAtEpochMs }.minOrNull()
+            val evidenceAgeMinutes = if (oldestPublishedAt == null) {
+                7L * 24L * 60L + 1L
+            } else {
+                ((now - oldestPublishedAt).coerceAtLeast(0L) / 60_000L).coerceAtMost(10_000_000L)
+            }
             val input = runCatching {
                 SportScenarioInput(
                     sportId = fixture.sport,
@@ -465,7 +471,7 @@ class AiSportsResearchAgent(
                     homeAdvantage = values[8],
                     matchesA = matchesA,
                     matchesB = matchesB,
-                    dataAgeMinutes = 0L,
+                    dataAgeMinutes = evidenceAgeMinutes,
                     ratingUncertainty = values[9]
                 )
             }.getOrNull() ?: return@mapNotNull null
