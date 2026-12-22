@@ -114,31 +114,10 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 private fun AIGamingRoot() {
-    var useLab by rememberSaveable { mutableStateOf(false) }
-    var initialFixture by remember { mutableStateOf<StoredSportsFixture?>(null) }
-    var openSettingsOnLaunch by remember { mutableStateOf(false) }
-
-    if (useLab) {
-        AIGamingApp(
-            initialFixture = initialFixture,
-            showSettingsOnLaunch = openSettingsOnLaunch,
-            onOpenSportsbook = {
-                useLab = false
-                initialFixture = null
-                openSettingsOnLaunch = false
-            }
-        )
-    } else {
-        com.cndrih.aigaming.ui.redesign.MaterialAIGamingApp(
-            onOpenLab = { fixture, openSettings ->
-                initialFixture = fixture
-                openSettingsOnLaunch = openSettings
-                useLab = true
-            }
-        )
-    }
+    // The redesigned Material 3 app is the sole application entry point.
+    // Do not restore or navigate into the retired legacy four-tab UI.
+    MaterialAIGamingApp()
 }
-
 private enum class AppTab(val label: String) {
     HOME("Home"), PREDICT("Predict"), INSIGHTS("Insights"), SETTINGS("Settings")
 }
