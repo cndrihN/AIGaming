@@ -1,0 +1,24 @@
+package com.cndrih.aigaming.domain
+
+/**
+ * Explicit entry point from the sport catalogue to implemented domain baselines.
+ * This router refuses to silently apply an unrelated model to an unsupported sport.
+ */
+object SportPredictionRouter {
+    fun predictHeadToHead(
+        sportId: String,
+        input: EloContestInput
+    ): EloContestPrediction {
+        val sport = SportRegistry.requireById(sportId)
+        require(sport.categoryType == SportCategoryType.SPORT) {
+            "${sport.displayName} is a competition category; select its parent sport and competition."
+        }
+        require(sport.modelFamily == SportModelFamily.PLAYER_RATING) {
+            "${sport.displayName} does not use the player-rating model family."
+        }
+        require(sport.availability == ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE) {
+            "A head-to-head rating baseline is not yet enabled for ${sport.displayName}."
+        }
+        return EloRatingPredictionEngine.predict(input)
+    }
+}
