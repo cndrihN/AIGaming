@@ -33,6 +33,9 @@ import kotlinx.coroutines.launch
 import com.cndrih.aigaming.data.AiProviderConfig
 import com.cndrih.aigaming.data.OpenAiCompatibleClient
 import com.cndrih.aigaming.data.PredictionHistoryStore
+import com.cndrih.aigaming.data.NormalizedSportsDataClient
+import com.cndrih.aigaming.data.SportsDataProviderProfile
+import com.cndrih.aigaming.data.SportsProviderProfileStore
 import com.cndrih.aigaming.domain.EvidenceQuality
 import com.cndrih.aigaming.domain.MatchOutcome
 import com.cndrih.aigaming.domain.PredictionEngine
@@ -596,6 +599,16 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
     var showKey by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val sportsStore = remember { SportsProviderProfileStore(context.applicationContext) }
+    var sportsProfiles by remember { mutableStateOf(sportsStore.listProfiles()) }
+    var sportsProviderName by remember { mutableStateOf("") }
+    var sportsBaseUrl by remember { mutableStateOf("https://api.example.com/v1") }
+    var sportsFixturesPath by remember { mutableStateOf("/fixtures") }
+    var sportsApiKeyHeader by remember { mutableStateOf("Authorization") }
+    var sportsApiKeyPrefix by remember { mutableStateOf("Bearer ") }
+    var sportsApiKey by remember { mutableStateOf("") }
+    var sportsStatus by remember { mutableStateOf("Add an API that permits automated fixture access.") }
+    var sportsTesting by remember { mutableStateOf(false) }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -678,9 +691,141 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
         }
         item {
             Card(shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("DATA SOURCES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Sports feeds are not connected yet. Add licensed provider adapters with source attribution, freshness and rate-limit handling before enabling live predictions.")
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("SPORTS DATA PROVIDERS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("Connect a licensed API or a feed whose terms permit automated access. API keys are encrypted separately for each provider.")
+                    OutlinedTextField(
+                        value = sportsProviderName,
+                        onValueChange = { sportsProviderName = it },
+                        label = { Text("Provider name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = sportsBaseUrl,
+                        onValueChange = { sportsBaseUrl = it },
+                        label = { Text("API base URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = sportsFixturesPath,
+                        onValueChange = { sportsFixturesPath = it },
+                        label = { Text("Fixtures endpoint path") },
+                        supportingText = { Text("Example: /v1/fixtures") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = sportsApiKeyHeader,
+                        onValueChange = { sportsApiKeyHeader = it },
+                        label = { Text("API key header") },
+                        supportingText = { Text("Common values: Authorization or x-api-key") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = sportsApiKeyPrefix,
+                        onValueChange = { sportsApiKeyPrefix = it },
+                        label = { Text("API key prefix") },
+                        supportingText = { Text("Use Bearer + space for bearer tokens; leave blank for raw keys.") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = sportsApiKey,
+                        onValueChange = { sportsApiKey = it },
+                        label = { Text("API key (optional if feed is public)") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            try {
+                                val id = sportsProviderName.trim().lowercase(java.util.Locale.US)
+                                    .replace(Regex("[^a-z0-9._-]+"), "-")
+                                    .trim('-', '.', '_')
+                                    .take(64)
+                                    .let { if (it.length < 2) "provider-$it" else it }
+                                val profile = SportsDataProviderProfile(
+                                    id = id,
+                                    name = sportsProviderName.trim(),
+                                    baseUrl = sportsBaseUrl.trim().trimEnd('/'),
+                                    fixturesPath = sportsFixturesPath.trim(),
+                                    apiKeyHeader = sportsApiKeyHeader.trim(),
+                                    apiKeyPrefix = sportsApiKeyPrefix
+                                )
+                                sportsStore.saveProfile(profile, sportsApiKey.takeIf { it.isNotBlank() })
+                                sportsApiKey = ""
+                                sportsProfiles = sportsStore.listProfiles()
+                                sportsStatus = "Provider profile saved. Its key is encrypted on this device."
+                            } catch (error: Exception) {
+                                sportsStatus = error.message ?: "Could not save provider profile."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Save sports provider") }
+                    OutlinedButton(
+                        enabled = !sportsTesting,
+                        onClick = {
+                            scope.launch {
+                                sportsTesting = true
+                                sportsStatus = "Connecting to sports provider…"
+                                try {
+                                    val id = sportsProviderName.trim().lowercase(java.util.Locale.US)
+                                        .replace(Regex("[^a-z0-9._-]+"), "-")
+                                        .trim('-', '.', '_')
+                                        .take(64)
+                                        .let { if (it.length < 2) "provider-$it" else it }
+                                    val profile = SportsDataProviderProfile(
+                                        id = id,
+                                        name = sportsProviderName.trim(),
+                                        baseUrl = sportsBaseUrl.trim().trimEnd('/'),
+                                        fixturesPath = sportsFixturesPath.trim(),
+                                        apiKeyHeader = sportsApiKeyHeader.trim(),
+                                        apiKeyPrefix = sportsApiKeyPrefix
+                                    )
+                                    val secret = sportsApiKey.takeIf { it.isNotBlank() }
+                                        ?: sportsStore.apiKeyFor(profile.id)
+                                    val snapshot = NormalizedSportsDataClient().fetchFixtures(profile, secret, "football")
+                                    sportsStatus = "Connected to ${snapshot.providerName}: ${snapshot.fixtures.size} fixtures returned."
+                                } catch (error: Exception) {
+                                    sportsStatus = "Provider test failed: " + (error.message ?: error.javaClass.simpleName)
+                                } finally {
+                                    sportsTesting = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (sportsTesting) "Testing…" else "Test fixtures endpoint") }
+                    Text(sportsStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (sportsProfiles.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text("Saved providers", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        sportsProfiles.forEach { profile ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(profile.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                    Text(profile.baseUrl + profile.fixturesPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = {
+                                    sportsStore.deleteProfile(profile.id)
+                                    sportsProfiles = sportsStore.listProfiles()
+                                    sportsStatus = "Removed ${profile.name} and its stored API key."
+                                }) { Text("Remove") }
+                            }
+                        }
+                    }
+                    Text(
+                        "The test expects AIGaming's normalized JSON fixture schema. Most sports APIs need a provider-specific adapter. This does not scrape Bet365 or bypass access restrictions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
