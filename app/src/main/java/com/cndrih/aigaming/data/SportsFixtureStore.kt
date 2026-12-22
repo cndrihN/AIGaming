@@ -206,7 +206,8 @@ class SportsFixtureStore(context: Context) : SQLiteOpenHelper(
                     status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
                     sourceUpdatedAtEpochMs = cursor.getLong(cursor.getColumnIndexOrThrow("source_updated_at")),
                     retrievedAtEpochMs = cursor.getLong(cursor.getColumnIndexOrThrow("retrieved_at")),
-                    oddsCount = cursor.getInt(cursor.getColumnIndexOrThrow("odds_count"))
+                    oddsCount = cursor.getInt(cursor.getColumnIndexOrThrow("odds_count")),
+                    sourceUrls = decodeSourceUrls(cursor.getString(cursor.getColumnIndexOrThrow("source_urls")))
                 )
             }
         }
