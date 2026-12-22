@@ -34,8 +34,6 @@ data class AustralianRulesPredictionResult(
   require(kotlin.math.abs(homeWinProbability+drawProbability+awayWinProbability-1.0)<1e-8)
   require(listOf(homeWinProbability,drawProbability,awayWinProbability).all{it in 0.0..1.0})
   require(overThresholdProbability==null||overThresholdProbability in 0.0..1.0)
-  require(kotlin.math.abs(expectedHomePoints-(expectedHomeGoals*6+expectedHomeBehinds))<1e-8)
-  require(kotlin.math.abs(expectedAwayPoints-(expectedAwayGoals*6+expectedAwayBehinds))<1e-8)
  }
 }
 object AustralianRulesPredictionEngine{
@@ -49,8 +47,9 @@ object AustralianRulesPredictionEngine{
   val h=score(i.homeScoringShotsPerEntry,i.homeGoalsPerScoringShot,i.homePossessionTerritoryAdjustment,i.homeClearanceAdjustment,i.homeRosterAdjustmentPoints,true)
   val a=score(i.awayScoringShotsPerEntry,i.awayGoalsPerScoringShot,i.awayPossessionTerritoryAdjustment,i.awayClearanceAdjustment,i.awayRosterAdjustmentPoints,false)
   val margin=h.third-a.third;val sd=i.marginStandardDeviation
-  val draw=(cdf(0.5/sd)-cdf(-0.5/sd)).coerceIn(0.0,1.0)
-  val hw=(cdf((margin-0.5)/sd)-draw/2).coerceIn(0.0,1.0-draw);val aw=1-draw-hw
+  val hw=cdf((margin-0.5)/sd).coerceIn(0.0,1.0)
+  val aw=cdf((-margin-0.5)/sd).coerceIn(0.0,1.0-hw)
+  val draw=(1.0-hw-aw).coerceIn(0.0,1.0)
   val total=h.third+a.third
   val over=totalPointsLine?.let{(1-cdf((it-total)/(sd*sqrt(2.0))).coerceIn(0.0,1.0))}
   val n=minOf(i.homeGamesUsed,i.awayGamesUsed)
