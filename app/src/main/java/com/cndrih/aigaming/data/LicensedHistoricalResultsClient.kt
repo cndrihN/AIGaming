@@ -5,6 +5,7 @@ import com.cndrih.aigaming.domain.CanonicalEventStatus
 import com.cndrih.aigaming.domain.CanonicalSportEvent
 import com.cndrih.aigaming.domain.EventParticipant
 import com.cndrih.aigaming.domain.ParticipantResult
+import com.cndrih.aigaming.domain.LicensedHistoricalEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -184,10 +185,6 @@ class LicensedHistoricalResultsClient(
         }
 }
 
-data class LicensedHistoricalEvent(
-    val event: CanonicalSportEvent,
-    val result: CanonicalEventResult
-)
 
 data class LicensedHistoricalResultsSnapshot(
     val providerId: String,
