@@ -102,7 +102,10 @@ class NormalizedSportsDataClient(
             startAtEpochMs = startAt,
             status = json.optString("status").ifBlank { "scheduled" },
             sourceUpdatedAtEpochMs = parseTimestamp(json.optString("updatedAt", "")) ?: retrievedAt,
-            odds = quotes
+            odds = quotes,
+            sourceUrls = (0 until (json.optJSONArray("sourceUrls")?.length() ?: 0)).mapNotNull { index ->
+                json.optJSONArray("sourceUrls")?.optString(index)?.takeIf { it.startsWith("https://", true) }
+            }.distinct().take(8)
         )
     }
 
