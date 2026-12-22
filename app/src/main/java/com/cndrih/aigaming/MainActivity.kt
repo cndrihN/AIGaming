@@ -309,18 +309,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
                 }
             }
             item {
-                selectedProfile?.let { profile ->
-                    TeamsPlayersHub(
-                        sport = selectedSport.providerSportCode,
-                        provider = profile,
-                        providerApiKey = profileStore.apiKeyFor(profile.id)
-                    )
-                } ?: Card(shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Teams & Players", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Connect a sports-data provider in Settings to load teams, squads, player avatars and history.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+                TeamsPlayersHub(sport = selectedSport.displayName)
             }
             if (storedFixtures.isNotEmpty()) {
                 item {
