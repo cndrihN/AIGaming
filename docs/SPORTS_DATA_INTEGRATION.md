@@ -1,45 +1,23 @@
-# Sports data provider integration
+# Historical results contract (next adapter milestone)
 
-AIGaming does not bypass bookmaker logins, bot protections, geographic restrictions or source terms. Configure a licensed sports-data API or another source that explicitly permits the intended automated use.
+The football estimator consumes aggregates, not arbitrary scraped pages. An adapter for completed matches must map each event to:
+- stable provider event ID and canonical competition ID;
+- season identifier and sport identifier;
+- home and away team IDs (names are display labels, not stable identity);
+- final home and away scores, event status and kickoff/completion timestamp;
+- provider/source name, source update timestamp and retrieval timestamp;
+- venue designation and any correction/void status.
 
-## Provider profile
+Only completed, non-abandoned, non-void matches may contribute to team form. Do not mix competitions or seasons without an explicit model policy. Team aliases and competition IDs must be reconciled before aggregation. Corrected results must be traceable to their source update.
 
-The app stores provider name, HTTPS base URL, fixtures path, API-key header and optional auth prefix. API keys are encrypted per profile using independent Android Keystore AES-GCM keys. Keys are never included in profile JSON or source-controlled configuration.
+A normalized history endpoint should return a matches array and a source/retrieval timestamp. Provider-specific adapters must validate every row and reject malformed scores, duplicate IDs, unknown statuses and future completion timestamps. Retain the original provider ID and attribution for auditability.
 
-## Normalized response contract
+## Football baseline estimator
 
-Provider adapters must return a JSON object with a `fixtures` array. Example:
+FootballStrengthEstimator currently uses:
+- home-team home-venue goals for and against;
+- away-team away-venue goals for and against;
+- competition home and away goals-per-match baselines;
+- a configurable five-match prior to shrink small samples toward league averages.
 
-```json
-{
-  "sourceName": "Licensed Sports Feed",
-  "retrievedAt": "2026-12-22T02:00:00Z",
-  "fixtures": [
-    {
-      "id": "fixture-123",
-      "sport": "football",
-      "competition": "Example League",
-      "homeTeam": "Home FC",
-      "awayTeam": "Away FC",
-      "startTime": "2026-12-23T16:00:00Z",
-      "status": "scheduled",
-      "updatedAt": "2026-12-22T01:59:00Z",
-      "odds": [
-        {
-          "market": "1x2",
-          "selection": "home",
-          "decimalOdds": 1.95,
-          "bookmaker": "Example Book",
-          "observedAt": "2026-12-22T01:58:00Z"
-        }
-      ]
-    }
-  ]
-}
-```
-
-Timestamps may be ISO-8601 or epoch milliseconds. Decimal odds must be finite and greater than 1.0. Missing source timestamps fall back to retrieval time and must be treated as less precise.
-
-## Provider-specific adapters
-
-There is no universal sports API schema. A provider-specific adapter must map the licensed source's real response into the normalized contract, retaining provider identifiers, attribution, rate-limit rules, coverage gaps and original timestamps. Do not infer missing odds, lineups, injuries or match results.
+The output is expected goals plus sample counts and an evidence-quality label. It does not currently fetch historical results, calculate team aggregates, include recency weighting, account for injuries or calibrate probabilities. Those are separate integration and validation milestones. A low sample or stale data must remain visibly limited evidence.
