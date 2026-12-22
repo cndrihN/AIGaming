@@ -44,7 +44,6 @@ data class CricketPredictionInput(
         require(testDrawPropensity in 0.0..0.75)
         require(homeMatchesUsed >= 0 && awayMatchesUsed >= 0 && dataAgeMinutes >= 0)
         require((tossWinner == null && tossDecision == null) || (tossWinner in setOf(homeTeam, awayTeam) && tossDecision != null))
-        require(format == CricketFormat.TEST || testDrawPropensity == 0.18 || testDrawPropensity == 0.0)
     }
 }
 
