@@ -45,6 +45,8 @@ import com.cndrih.aigaming.domain.PredictionEngine
 import com.cndrih.aigaming.domain.PredictionInput
 import com.cndrih.aigaming.domain.PredictionMetrics
 import com.cndrih.aigaming.domain.PredictionRecord
+import com.cndrih.aigaming.domain.SportCategoryType
+import com.cndrih.aigaming.domain.SportRegistry
 import com.cndrih.aigaming.domain.PredictionResult
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,8 +149,9 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
     val fixtureStore = remember { SportsFixtureStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
 
-    var sport by rememberSaveable { mutableStateOf("Football") }
-    val sports = listOf("Football", "Basketball", "Tennis", "Rugby", "Cricket")
+    var sport by rememberSaveable { mutableStateOf("football") }
+    val sports = SportRegistry.all
+    val selectedSport = SportRegistry.requireById(sport)
     var profiles by remember { mutableStateOf(profileStore.listProfiles()) }
     var selectedProfileId by rememberSaveable { mutableStateOf("") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
@@ -168,10 +171,14 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
                 loading = true
                 feedStatus = "Fetching fixtures from ${profile.name}…"
                 try {
+                    if (selectedSport.categoryType == SportCategoryType.COMPETITION) {
+                        feedStatus = "${selectedSport.displayName} is a competition filter under Football. Competition-specific feed filtering is not supported by the current provider contract yet."
+                        return@launch
+                    }
                     val snapshot = NormalizedSportsDataClient().fetchFixtures(
                         profile = profile,
                         apiKey = profileStore.apiKeyFor(profile.id),
-                        sport = sport.lowercase(java.util.Locale.US)
+                        sport = selectedSport.providerSportCode
                     )
                     fixtureStore.saveSnapshot(profile.id, snapshot)
                     storedFixtures = fixtureStore.upcoming()
@@ -217,7 +224,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
                 Text("SPORTS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(sports) { item ->
-                        FilterChip(selected = sport == item, onClick = { sport = item }, label = { Text(item) })
+                        FilterChip(selected = sport == item.id, onClick = { sport = item.id }, label = { Text(item.displayName) })
                     }
                 }
             }
@@ -255,7 +262,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
                             onClick = { refreshFeed() },
                             enabled = selectedProfile != null && !loading,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (loading) "Syncing…" else "Sync $sport fixtures") }
+                        ) { Text(if (loading) "Syncing…" else "Sync ${selectedSport.displayName} fixtures") }
                         Text(feedStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (profiles.isEmpty()) {
                             Text("Create a sports provider profile in Settings. The API must permit automated access and return the normalized AIGaming fixture format.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
