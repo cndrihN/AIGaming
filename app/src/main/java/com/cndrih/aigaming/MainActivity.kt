@@ -1081,14 +1081,7 @@ private fun CurrencyConversionCard() {
                             explaining = true
                             aiExplanation = null
                             try {
-                                val prefs = context.getSharedPreferences("provider_settings", Context.MODE_PRIVATE)
-                                val config = AiProviderConfig(
-                                    baseUrl = prefs.getString("base_url", "https://api.openai.com/v1").orEmpty(),
-                                    model = prefs.getString("model", "gpt-4.1-mini").orEmpty(),
-                                    apiKey = SecureApiKeyStore(context.applicationContext).read().orEmpty(),
-                                    apiKeyHeader = prefs.getString("ai_key_header", "Authorization").orEmpty(),
-                                    apiKeyPrefix = prefs.getString("ai_key_prefix", "Bearer ").orEmpty()
-                                )
+                                val config = loadActiveAiProviderConfig(context)
                                 val prompt = "Explain this conversion without changing the supplied numbers. " +
                                     "Identify this as a reference rate, not a guaranteed bank, card, bookmaker or cash-out rate. " +
                                     "Source amount: " + result.sourceAmount + " " + result.sourceCode +
@@ -1469,17 +1462,16 @@ private fun SportModelPendingCard(sport: SportDefinition) {
     }
 }
 
+private fun loadActiveAiProviderConfig(context: Context): AiProviderConfig {
+    val store = AiProviderProfileStore(context.applicationContext)
+    store.ensureLegacyProfile()
+    val profile = store.activeProfile() ?: throw IllegalStateException("Add an AI provider profile in Settings.")
+    val key = store.apiKey(profile.id) ?: throw IllegalStateException("Save an API key for the active AI profile in Settings.")
+    return AiProviderConfig(profile.baseUrl, profile.model, key, profile.apiKeyHeader, profile.apiKeyPrefix)
+}
+
 private suspend fun requestPredictionExplanation(context: Context, record: PredictionRecord): String {
-    val prefs = context.getSharedPreferences("provider_settings", Context.MODE_PRIVATE)
-    val apiKey = SecureApiKeyStore(context).read()
-        ?: throw IllegalStateException("Save an AI API key in Settings first.")
-    val config = AiProviderConfig(
-        baseUrl = prefs.getString("base_url", "https://api.openai.com/v1").orEmpty(),
-        model = prefs.getString("model", "").orEmpty(),
-        apiKey = apiKey,
-        apiKeyHeader = prefs.getString("ai_key_header", "Authorization").orEmpty(),
-        apiKeyPrefix = prefs.getString("ai_key_prefix", "Bearer ").orEmpty()
-    )
+    val config = loadActiveAiProviderConfig(context)
     val prompt = buildString {
         append("Match: ").append(record.input.homeTeam).append(" vs ").appendLine(record.input.awayTeam)
         append("Home xG entered: ").appendLine(record.input.homeExpectedGoals)
@@ -1657,11 +1649,16 @@ private fun InsightsScreen(modifier: Modifier = Modifier) {
 private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onDarkModeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("provider_settings", android.content.Context.MODE_PRIVATE) }
-    var providerName by remember { mutableStateOf(prefs.getString("provider_name", "My AI provider") ?: "My AI provider") }
-    var baseUrl by remember { mutableStateOf(prefs.getString("base_url", "https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
-    var model by remember { mutableStateOf(prefs.getString("model", "gpt-4.1-mini") ?: "gpt-4.1-mini") }
-    var aiApiKeyHeader by remember { mutableStateOf(prefs.getString("ai_key_header", "Authorization") ?: "Authorization") }
-    var aiApiKeyPrefix by remember { mutableStateOf(prefs.getString("ai_key_prefix", "Bearer ") ?: "Bearer ") }
+    val aiProfileStore = remember { AiProviderProfileStore(context.applicationContext).also { it.ensureLegacyProfile() } }
+    var aiProfiles by remember { mutableStateOf(aiProfileStore.listProfiles()) }
+    var activeAiProfileId by remember { mutableStateOf(aiProfileStore.activeProfile()?.id.orEmpty()) }
+    val initialAiProfile = remember { aiProfileStore.activeProfile() }
+    var providerName by remember { mutableStateOf(initialAiProfile?.name ?: (prefs.getString("provider_name", "My AI provider") ?: "My AI provider")) }
+    var baseUrl by remember { mutableStateOf(initialAiProfile?.baseUrl ?: (prefs.getString("base_url", "https://api.openai.com/v1") ?: "https://api.openai.com/v1")) }
+    var model by remember { mutableStateOf(initialAiProfile?.model ?: (prefs.getString("model", "gpt-4.1-mini") ?: "gpt-4.1-mini")) }
+    var aiApiKeyHeader by remember { mutableStateOf(initialAiProfile?.apiKeyHeader ?: (prefs.getString("ai_key_header", "Authorization") ?: "Authorization")) }
+    var aiApiKeyPrefix by remember { mutableStateOf(initialAiProfile?.apiKeyPrefix ?: (prefs.getString("ai_key_prefix", "Bearer ") ?: "Bearer ")) }
+    var aiProfileMenuExpanded by remember { mutableStateOf(false) }
     var apiKey by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("No changes saved in this session.") }
     var showKey by remember { mutableStateOf(false) }
@@ -1712,7 +1709,38 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
         item {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("OPENAI-COMPATIBLE MODEL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("OPENAI-COMPATIBLE MODEL PROVIDERS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("Save multiple named providers and switch the active model. Each API key is encrypted in its own Android Keystore slot.")
+                    Box {
+                        OutlinedButton(onClick = { aiProfileMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Active profile: " + (aiProfiles.firstOrNull { it.id == activeAiProfileId }?.name ?: "New profile"))
+                        }
+                        DropdownMenu(expanded = aiProfileMenuExpanded, onDismissRequest = { aiProfileMenuExpanded = false }) {
+                            aiProfiles.forEach { profile ->
+                                DropdownMenuItem(text = { Text(profile.name + " · " + profile.model) }, onClick = {
+                                    activeAiProfileId = profile.id
+                                    providerName = profile.name
+                                    baseUrl = profile.baseUrl
+                                    model = profile.model
+                                    aiApiKeyHeader = profile.apiKeyHeader
+                                    aiApiKeyPrefix = profile.apiKeyPrefix
+                                    apiKey = ""
+                                    aiProfileMenuExpanded = false
+                                    status = if (aiProfileStore.apiKey(profile.id).isNullOrBlank()) "Profile selected; add its API key." else "Profile selected; encrypted API key is stored."
+                                })
+                            }
+                            DropdownMenuItem(text = { Text("Create a new profile") }, onClick = {
+                                activeAiProfileId = ""
+                                providerName = ""
+                                baseUrl = "https://api.openai.com/v1"
+                                model = ""
+                                aiApiKeyHeader = "Authorization"
+                                aiApiKeyPrefix = "Bearer "
+                                apiKey = ""
+                                aiProfileMenuExpanded = false
+                            })
+                        }
+                    }
                     OutlinedTextField(providerName, { providerName = it }, label = { Text("Provider name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("API base URL") }, supportingText = { Text("Example: https://api.openai.com/v1") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(model, { model = it }, label = { Text("Model ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -1733,7 +1761,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                 testing = true
                                 status = "Testing provider connection…"
                                 try {
-                                    val secret = apiKey.takeIf { it.isNotBlank() } ?: SecureApiKeyStore(context).read().orEmpty()
+                                    val secret = apiKey.takeIf { it.isNotBlank() } ?: activeAiProfileId.takeIf { it.isNotBlank() }?.let(aiProfileStore::apiKey).orEmpty()
                                     val result = OpenAiCompatibleClient().complete(
                                         AiProviderConfig(
                                             baseUrl.trim().trimEnd('/'),
@@ -1763,25 +1791,54 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                             } else if (model.isBlank() || normalized.isBlank()) {
                                 status = "Base URL and model ID are required."
                             } else {
-                                prefs.edit()
-                                    .putString("provider_name", providerName)
-                                    .putString("base_url", normalized)
-                                    .putString("model", model.trim())
-                                    .putString("ai_key_header", aiApiKeyHeader.trim())
-                                    .putString("ai_key_prefix", aiApiKeyPrefix)
-                                    .apply()
                                 try {
-                                    if (apiKey.isNotBlank()) SecureApiKeyStore(context).save(apiKey.trim())
+                                    val profileId = providerName.trim().lowercase(java.util.Locale.US)
+                                        .replace(Regex("[^a-z0-9._-]+"), "-").trim('-', '.', '_')
+                                        .take(64).let { if (it.length < 2) "ai-provider" else it }
+                                    val profile = AiProviderProfile(
+                                        id = profileId,
+                                        name = providerName.trim(),
+                                        baseUrl = normalized,
+                                        model = model.trim(),
+                                        apiKeyHeader = aiApiKeyHeader.trim(),
+                                        apiKeyPrefix = aiApiKeyPrefix
+                                    )
+                                    aiProfileStore.saveProfile(profile, apiKey.takeIf { it.isNotBlank() }, activate = true)
+                                    aiProfiles = aiProfileStore.listProfiles()
+                                    activeAiProfileId = profile.id
+                                    prefs.edit().putString("provider_name", providerName.trim())
+                                        .putString("base_url", normalized).putString("model", model.trim())
+                                        .putString("ai_key_header", aiApiKeyHeader.trim())
+                                        .putString("ai_key_prefix", aiApiKeyPrefix).apply()
                                     apiKey = ""
-                                    status = "Provider settings saved. API key is encrypted on this device."
+                                    status = "AI profile saved and activated. Its API key is encrypted on this device."
                                 } catch (error: Exception) {
-                                    status = "Could not securely save API key: ${error.javaClass.simpleName}"
+                                    status = "Could not save AI profile: ${error.message ?: error.javaClass.simpleName}"
                                 }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Save provider settings") }
                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (aiProfiles.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text("Saved AI profiles", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        aiProfiles.forEach { profile ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(profile.name + if (profile.id == activeAiProfileId) " · Active" else "", fontWeight = FontWeight.SemiBold)
+                                    Text(profile.model + " · " + profile.baseUrl, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(if (aiProfileStore.apiKey(profile.id).isNullOrBlank()) "API key not saved" else "Encrypted API key saved", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = {
+                                    aiProfileStore.deleteProfile(profile.id)
+                                    aiProfiles = aiProfileStore.listProfiles()
+                                    activeAiProfileId = aiProfileStore.activeProfile()?.id.orEmpty()
+                                    status = "Deleted profile and its encrypted credential."
+                                }) { Text("Delete") }
+                            }
+                        }
+                    }
                     Text("Keys are encrypted using Android Keystore. Never share screenshots of your API key.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
