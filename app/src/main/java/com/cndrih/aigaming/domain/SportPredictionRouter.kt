@@ -1,0 +1,68 @@
+package com.cndrih.aigaming.domain
+
+/**
+ * Explicit entry point from the sport catalogue to implemented domain baselines.
+ * This router refuses to silently apply an unrelated model to an unsupported sport.
+ */
+object SportPredictionRouter {
+    fun predictHeadToHead(
+        sportId: String,
+        input: EloContestInput
+    ): EloContestPrediction {
+        val sport = SportRegistry.requireById(sportId)
+        require(sport.categoryType == SportCategoryType.SPORT) {
+            "${sport.displayName} is a competition category; select its parent sport and competition."
+        }
+        require(sport.modelFamily == SportModelFamily.PLAYER_RATING) {
+            "${sport.displayName} does not use the player-rating model family."
+        }
+        require(sport.availability == ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE) {
+            "A head-to-head rating baseline is not yet enabled for ${sport.displayName}."
+        }
+        return EloRatingPredictionEngine.predict(input)
+    }
+
+    fun predictBasketball(
+        sportId: String,
+        input: BasketballPredictionInput,
+        totalPointsLine: Double? = null
+    ): BasketballPredictionResult {
+        val sport = SportRegistry.requireById(sportId)
+        require(sport.categoryType == SportCategoryType.SPORT && sport.id == "basketball") {
+            "${sport.displayName} is not the basketball model route."
+        }
+        require(sport.availability == ModelAvailability.BASKETBALL_BASELINE) {
+            "The basketball baseline is not enabled for ${sport.displayName}."
+        }
+        return BasketballPredictionEngine.predict(input, totalPointsLine)
+    }
+
+    fun predictBaseball(
+        sportId: String,
+        input: BaseballPredictionInput,
+        totalRunsLine: Double? = null
+    ): BaseballPredictionResult {
+        val sport = SportRegistry.requireById(sportId)
+        require(sport.categoryType == SportCategoryType.SPORT && sport.id == "baseball") {
+            "${sport.displayName} is not the baseball model route."
+        }
+        require(sport.availability == ModelAvailability.BASEBALL_BASELINE) {
+            "The baseball baseline is not enabled for ${sport.displayName}."
+        }
+        return BaseballPredictionEngine.predict(input, totalRunsLine)
+    }
+    fun predictAmericanFootball(
+        sportId: String,
+        input: AmericanFootballPredictionInput,
+        totalPointsLine: Double? = null
+    ): AmericanFootballPredictionResult {
+        val sport = SportRegistry.requireById(sportId)
+        require(sport.categoryType == SportCategoryType.SPORT && sport.id == "american-football") {
+            "${sport.displayName} is not the American Football model route."
+        }
+        require(sport.availability == ModelAvailability.AMERICAN_FOOTBALL_BASELINE) {
+            "The American Football baseline is not enabled for ${sport.displayName}."
+        }
+        return AmericanFootballPredictionEngine.predict(input, totalPointsLine)
+    }
+}
