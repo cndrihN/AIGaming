@@ -77,20 +77,16 @@ class LicensedHistoricalResultsClient(
                 ?: throw SecurityException("Provider coverage metadata is missing.")
             val coverageCompetitions = coverage.optJSONArray("competitionIds")
                 ?: throw SecurityException("Provider competition coverage is missing.")
-            val coversCompetition = (0 until coverageCompetitions.length()).any {
-                coverageCompetitions.optString(it) == competitionId
-            }
-            val coverageFrom = coverage.optLong("fromEpochMs", 0L)
-            val coverageTo = coverage.optLong("toEpochMs", 0L)
-            if (!coverage.optBoolean("active", false) ||
-                !coverage.optBoolean("historicalResults", false) ||
-                !coverage.optBoolean("appDisplay", false) ||
-                coverage.optString("sportId") != sportId ||
-                !coversCompetition || coverageFrom <= 0L || coverageTo < coverageFrom ||
-                coverageFrom > fromEpochMs || coverageTo < toEpochMs
-            ) {
-                throw SecurityException("Provider licence does not cover the requested sport, competition and date range.")
-            }
+            val coverageModel = LicensedProviderCoverage(
+                active = coverage.optBoolean("active", false),
+                sportId = coverage.optString("sportId"),
+                competitionIds = (0 until coverageCompetitions.length()).map { coverageCompetitions.optString(it) }.toSet(),
+                fromEpochMs = coverage.optLong("fromEpochMs", 0L),
+                toEpochMs = coverage.optLong("toEpochMs", 0L),
+                historicalResults = coverage.optBoolean("historicalResults", false),
+                appDisplay = coverage.optBoolean("appDisplay", false)
+            )
+            coverageModel.requireAllows(sportId, competitionId, fromEpochMs, toEpochMs)
             val retrievedAt = root.optLong("retrievedAtEpochMs", 0L)
             require(retrievedAt > 0L) { "Gateway retrieval timestamp is missing." }
             val eventsJson = root.optJSONArray("events")
