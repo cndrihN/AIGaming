@@ -48,6 +48,8 @@ Dedicated statistical baselines currently implemented:
 
 These implementations are a mixture of dedicated sport engines and shared model families. They are **not** 36 independently trained or independently validated models. Several catalogue categories currently have analysis playbooks or registry metadata rather than a dedicated statistical engine.
 
+The Prediction Lab now exposes a pairwise scenario workflow for every catalogue entry. Where a dedicated sport engine is not yet connected to the Prediction Lab, the UI uses a clearly labelled shared scenario baseline with sport-specific feature descriptions and configurable rating, recent-form, matchup, condition, sample-size and freshness inputs. This workflow produces **pairwise scenario estimates only**; it does not claim outright race/tournament probabilities, score/set/round projections or production calibration. Virtual Sports intentionally fails closed until audited simulation rules, versioning and sufficient verified history are available.
+
 ### Historical sports data
 
 - Canonical multi-sport event and result data structures.
