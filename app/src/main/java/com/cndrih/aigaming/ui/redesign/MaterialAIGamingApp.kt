@@ -539,11 +539,43 @@ private fun predictedOutcome(record: PredictionRecord): Pair<String, Double> {
 }
 
 @Composable
+private fun RefreshStatusCard(
+    message: String,
+    isError: Boolean,
+    onRefresh: () -> Unit
+) {
+    if (message.isBlank()) return
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    if (isError) "Data retrieval needs attention" else "AI sports data",
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = onRefresh) { Text("Refresh") }
+        }
+    }
+}
+
+@Composable
 private fun HomeDashboardScreen(
     modifier: Modifier,
     fixtures: List<StoredSportsFixture>,
     predictions: List<PredictionRecord>,
+    specialistPredictions: List<SpecialistPredictionHistoryEntry>,
     loading: Boolean,
+    refreshMessage: String,
+    refreshIsError: Boolean,
     searchQuery: String,
     onRefresh: () -> Unit,
     onSeeSports: () -> Unit,
@@ -560,6 +592,7 @@ private fun HomeDashboardScreen(
     val liveMatches = filteredFixtures.filter { isLive(it.status) }
     val shownMatches = if (liveMatches.isNotEmpty()) liveMatches else filteredFixtures.take(5)
     val recentPredictions = predictions.take(3)
+    val recentSpecialistRuns = specialistPredictions.take(2)
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
@@ -574,13 +607,21 @@ private fun HomeDashboardScreen(
             if (loading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
             }
+            if (refreshMessage.isNotBlank()) {
+                RefreshStatusCard(refreshMessage, refreshIsError, onRefresh)
+            }
             if (shownMatches.isEmpty()) {
-                EmptyCard(
-                    title = "No live fixtures available",
-                    body = "Only sourced fixtures are shown here. Connect AI web research or refresh your available data before match cards appear.",
-                    action = "Browse Sports",
-                    onAction = onSeeSports
-                )
+                if (loading) {
+                    com.cndrih.aigaming.ShimmerSkeletonCard(lines = 4, showLeadingAvatar = true)
+                    com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3)
+                } else {
+                    EmptyCard(
+                        title = "No verified fixtures found yet",
+                        body = "AIGaming only shows events whose participants and date are supported by retrieved public sources. Refresh to search again.",
+                        action = "Refresh",
+                        onAction = onRefresh
+                    )
+                }
             }
         }
         if (shownMatches.isNotEmpty()) {
@@ -609,25 +650,32 @@ private fun HomeDashboardScreen(
             }
         }
         item { SectionHeader("Top Predictions", action = "See All", onAction = onSeePredictions) }
-        if (recentPredictions.isEmpty()) {
+        if (recentPredictions.isEmpty() && recentSpecialistRuns.isEmpty()) {
             item {
-                EmptyCard(
-                    title = "Your model predictions will appear here",
-                    body = "Saved model predictions appear here when verified inputs are available. The dashboard does not invent probabilities.",
-                    action = "View Predictions",
-                    onAction = onSeePredictions
-                )
+                if (loading) {
+                    com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3)
+                } else {
+                    EmptyCard(
+                        title = "No evidence-backed predictions yet",
+                        body = "AIGaming generates a model run only when the retrieved sources contain enough recent participant history. No sample probabilities are invented.",
+                        action = "View Predictions",
+                        onAction = onSeePredictions
+                    )
+                }
             }
         } else {
             items(recentPredictions, key = { it.id }) { record ->
                 PredictionRecordCard(record = record, onClick = { onPredictionClick(record) })
+            }
+            items(recentSpecialistRuns, key = { it.id }) { run ->
+                SpecialistRunCard(run)
             }
         }
         item {
             SectionHeader("Upcoming Matches")
             if (filteredFixtures.isEmpty()) {
                 Text(
-                    "Upcoming matches will appear after a permitted data source has supplied fixtures.",
+                    if (loading) "Searching public fixtures…" else "No upcoming events passed the source-evidence checks.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -652,8 +700,12 @@ private fun HomeDashboardScreen(
 private fun SportsScreen(
     modifier: Modifier,
     fixtures: List<StoredSportsFixture>,
+    loading: Boolean,
+    refreshMessage: String,
+    refreshIsError: Boolean,
     searchQuery: String,
     selectedSport: SportDefinition?,
+    onRefresh: () -> Unit,
     onSportClick: (SportDefinition) -> Unit,
     onFixtureClick: (StoredSportsFixture) -> Unit
 ) {
@@ -669,11 +721,27 @@ private fun SportsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                Text(
-                    SportRegistry.all.size.toString() + " supported sports and competitions",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        SportRegistry.all.size.toString() + " supported sports and competitions",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = onRefresh, enabled = !loading) {
+                        if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Rounded.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(5.dp))
+                        Text("Refresh")
+                    }
+                }
+                if (refreshMessage.isNotBlank()) {
+                    RefreshStatusCard(refreshMessage, refreshIsError, onRefresh)
+                }
+                if (loading && fixtures.isEmpty()) {
+                    com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3, showLeadingAvatar = true)
+                    com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3, showLeadingAvatar = true)
+                }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("All", "Live", "Upcoming").forEach { filter ->
@@ -731,7 +799,7 @@ private fun SportsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     listOf("All", "Live", "Today", "Tomorrow").forEach { filter ->
                         FilterChip(
                             selected = fixtureFilter == filter,
@@ -739,16 +807,29 @@ private fun SportsScreen(
                             label = { Text(filter) }
                         )
                     }
+                    TextButton(onClick = onRefresh, enabled = !loading) {
+                        if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Rounded.Refresh, contentDescription = null)
+                    }
                 }
+                if (refreshMessage.isNotBlank()) {
+                    RefreshStatusCard(refreshMessage, refreshIsError, onRefresh)
+                }
+            }
+            if (loading && sportFixtures.isEmpty()) {
+                item { com.cndrih.aigaming.ShimmerSkeletonCard(lines = 4, showLeadingAvatar = true) }
+                item { com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3) }
             }
             items(filtered, key = { it.providerId + ":" + it.fixtureId }) { fixture ->
                 FixtureCard(fixture = fixture, onClick = { onFixtureClick(fixture) })
             }
-            if (filtered.isEmpty()) {
+            if (filtered.isEmpty() && !loading) {
                 item {
                     EmptyCard(
-                        title = "No " + selectedSport.displayName + " fixtures in the local feed",
-                        body = "AIGaming will not create fixture names, kickoff times or scores. Use AI web research to discover current teams and players, then use permitted sources for event data."
+                        title = "No verified " + selectedSport.displayName + " fixtures",
+                        body = "No fixture passed the participant, date and source checks. The AI will not invent names, schedules or scores.",
+                        action = "Refresh",
+                        onAction = onRefresh
                     )
                 }
             }
@@ -777,6 +858,9 @@ private fun PredictionsFeedScreen(
     fixtures: List<StoredSportsFixture>,
     predictions: List<PredictionRecord>,
     specialistPredictions: List<SpecialistPredictionHistoryEntry>,
+    loading: Boolean,
+    refreshMessage: String,
+    refreshIsError: Boolean,
     searchQuery: String,
     onFixtureClick: (StoredSportsFixture) -> Unit,
     onPredictionClick: (PredictionRecord) -> Unit
@@ -807,8 +891,9 @@ private fun PredictionsFeedScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            if (refreshMessage.isNotBlank()) RefreshStatusCard(refreshMessage, refreshIsError) {}
             Text(
-                "Predictions based on saved model runs and matched fixtures.",
+                "Predictions based on AI-extracted evidence and the saved sport-aware model runs.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -822,11 +907,24 @@ private fun PredictionsFeedScreen(
                 }
             }
         }
-        if (predictedFixtures.isEmpty()) {
+        if (loading && predictedFixtures.isEmpty() && specialistPredictions.isEmpty()) {
+            item { com.cndrih.aigaming.ShimmerSkeletonCard(lines = 4, showLeadingAvatar = true) }
+            item { com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3, showLeadingAvatar = true) }
+        } else if (predictedFixtures.isEmpty() && specialistPredictions.isEmpty()) {
             item {
                 EmptyCard(
-                    title = "No matched predictions for " + period.lowercase(Locale.getDefault()),
-                    body = "A fixture appears here only after a saved prediction can be matched to the same participants. Generate a model run using verified inputs; no demo percentages are shown."
+                    title = "No evidence-backed predictions for " + period.lowercase(Locale.getDefault()),
+                    body = "The app needs a verified upcoming fixture and at least five sourced recent results for each participant before saving a model run. No demo percentages are shown.",
+                    action = "Refresh",
+                    onAction = { }
+                )
+            }
+        } else if (predictedFixtures.isEmpty()) {
+            item {
+                InfoCard(
+                    title = "AI model runs are available below",
+                    body = "These runs were generated from recent-form inputs with matching public source links. Accuracy remains unavailable until real outcomes are recorded.",
+                    icon = Icons.Rounded.AutoAwesome
                 )
             }
         } else {
@@ -859,12 +957,16 @@ private fun PredictionsFeedScreen(
 @Composable
 private fun StrategiesScreen(
     modifier: Modifier,
-    predictions: List<PredictionRecord>
+    predictions: List<PredictionRecord>,
+    specialistPredictions: List<SpecialistPredictionHistoryEntry>,
+    loading: Boolean
 ) {
     val settled = predictions.filter { it.actualOutcome != null }
     val latest = predictions.firstOrNull()
+    val latestSpecialist = specialistPredictions.firstOrNull()
     val dynamicInsight = when {
         settled.isNotEmpty() -> "There are " + settled.size + " settled football scenarios in the local history. Review calibration and error patterns before treating a high estimate as evidence of value."
+        latestSpecialist != null -> latestSpecialist.summary.take(900)
         latest != null -> {
             val top = predictedOutcome(latest)
             "The latest saved model run places its highest estimate on " + top.first.lowercase(Locale.getDefault()) +
@@ -891,11 +993,15 @@ private fun StrategiesScreen(
         }
         item {
             SectionHeader("AI Strategy Insights")
-            InfoCard(
-                title = "From your saved model data",
-                body = dynamicInsight,
-                icon = Icons.Rounded.AutoAwesome
-            )
+            if (loading && latestSpecialist == null && latest == null) {
+                com.cndrih.aigaming.ShimmerSkeletonCard(lines = 4)
+            } else {
+                InfoCard(
+                    title = "From your saved model data",
+                    body = dynamicInsight,
+                    icon = Icons.Rounded.AutoAwesome
+                )
+            }
         }
         item { SectionHeader("Recommended Strategies") }
         items(strategies) { (title, body) ->
@@ -976,7 +1082,8 @@ private fun CalculationRow(label: String, value: String) {
 private fun StatisticsScreen(
     modifier: Modifier,
     predictions: List<PredictionRecord>,
-    specialistPredictions: List<SpecialistPredictionHistoryEntry>
+    specialistPredictions: List<SpecialistPredictionHistoryEntry>,
+    loading: Boolean
 ) {
     var range by rememberSaveable { mutableStateOf("30 days") }
     val days = when (range) {
@@ -1009,7 +1116,10 @@ private fun StatisticsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Prediction performance from records stored on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (loading && visible.isEmpty() && specialistPredictions.isEmpty()) {
+                com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3)
+            }
+            Text("Prediction performance from AI model runs and real outcomes recorded on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("7 days", "30 days", "90 days", "1 year").forEach { option ->
                     FilterChip(selected = range == option, onClick = { range = option }, label = { Text(option) })
