@@ -1,6 +1,6 @@
-# Historical results contract (next adapter milestone)
+# Historical results contract
 
-The football estimator consumes aggregates, not arbitrary scraped pages. An adapter for completed matches must map each event to:
+Historical football ingestion must map each event to:
 - stable provider event ID and canonical competition ID;
 - season identifier and sport identifier;
 - home and away team IDs (names are display labels, not stable identity);
@@ -10,14 +10,13 @@ The football estimator consumes aggregates, not arbitrary scraped pages. An adap
 
 Only completed, non-abandoned, non-void matches may contribute to team form. Do not mix competitions or seasons without an explicit model policy. Team aliases and competition IDs must be reconciled before aggregation. Corrected results must be traceable to their source update.
 
-A normalized history endpoint should return a matches array and a source/retrieval timestamp. Provider-specific adapters must validate every row and reject malformed scores, duplicate IDs, unknown statuses and future completion timestamps. Retain the original provider ID and attribution for auditability.
+A normalized history endpoint should return a matches array and source/retrieval timestamp. Provider-specific adapters must validate every row and reject malformed scores, duplicate IDs, unknown statuses and future completion timestamps. Retain the original provider ID and attribution for auditability.
 
-## Football baseline estimator
+## Implemented football domain pipeline
 
-FootballStrengthEstimator currently uses:
-- home-team home-venue goals for and against;
-- away-team away-venue goals for and against;
-- competition home and away goals-per-match baselines;
-- a configurable five-match prior to shrink small samples toward league averages.
+- HistoricalFootballMatch represents a canonical completed result with provider event ID, competition, season, stable team IDs, final score, status and timestamps.
+- FootballHistoryAggregator filters to completed matches in the requested competition/season and as-of time, rejects duplicate provider event IDs, then builds league home/away scoring baselines and team venue splits.
+- FootballStrengthEstimator uses home-team home-venue goals for/against and away-team away-venue goals for/against, with a configurable five-match prior that shrinks small samples toward league averages.
+- FootballPredictionInputFactory connects a selected fixture's canonical team IDs to those aggregates and produces the existing PredictionInput for the Poisson engine. Missing venue history is rejected, never guessed.
 
-The output is expected goals plus sample counts and an evidence-quality label. It does not currently fetch historical results, calculate team aggregates, include recency weighting, account for injuries or calibrate probabilities. Those are separate integration and validation milestones. A low sample or stale data must remain visibly limited evidence.
+The above are pure domain components with unit tests. A provider history adapter, persistent historical-results store, canonical team alias resolver and UI workflow to select a fixture and sync the required competition history are not yet implemented. The estimator does not include recency weighting, injuries, lineups or probability calibration. A low sample or stale data must remain visibly limited evidence.
