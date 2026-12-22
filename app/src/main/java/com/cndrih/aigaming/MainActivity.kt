@@ -34,6 +34,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.cndrih.aigaming.data.AiProviderConfig
 import com.cndrih.aigaming.data.OpenAiCompatibleClient
 import com.cndrih.aigaming.data.PredictionHistoryStore
@@ -61,6 +63,7 @@ import com.cndrih.aigaming.domain.MarketOutcomeQuote
 import com.cndrih.aigaming.domain.MarketValueAnalyzer
 import com.cndrih.aigaming.domain.BookmakerPayoutCalculator
 import com.cndrih.aigaming.domain.EventNameMatcher
+import com.cndrih.aigaming.domain.CurrencyConversionCalculator
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,6 +77,11 @@ import com.cndrih.aigaming.data.OddsApiEvent
 import com.cndrih.aigaming.data.OddsApiSettings
 import com.cndrih.aigaming.data.OddsApiSettingsStore
 import com.cndrih.aigaming.data.BookmakerPlatformCatalog
+import com.cndrih.aigaming.data.CurrencyRateClient
+import com.cndrih.aigaming.data.CurrencyRateSnapshot
+import com.cndrih.aigaming.data.CurrencyRateCacheStore
+import com.cndrih.aigaming.data.CanonicalEventStore
+import com.cndrih.aigaming.data.OddsApiEventMapper
 import com.cndrih.aigaming.ui.theme.AIGamingTheme
 import com.cndrih.aigaming.ui.theme.GreenPrimary
 
@@ -523,6 +531,7 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
             }
         }
         item { GameAnalysisPlaybookCard(selectedSport) }
+        item { CurrencyConversionCard() }
         if (selectedSport.id == "football") {
             item {
                 Card(shape = RoundedCornerShape(20.dp)) {
@@ -961,6 +970,193 @@ private fun MarketValueComparisonCard(
 }
 
 
+
+@Composable
+private fun CurrencyConversionCard() {
+    val context = LocalContext.current
+    val cache = remember { CurrencyRateCacheStore(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    val currencies = remember { listOf("USD", "AUD", "EUR", "GBP", "NZD", "FJD", "SGD", "JPY", "PGK") }
+    var selectedCurrency by rememberSaveable { mutableStateOf("USD") }
+    var amount by rememberSaveable { mutableStateOf("100.00") }
+    var currencyMenu by remember { mutableStateOf(false) }
+    var snapshot by remember { mutableStateOf(cache.latest("PGK")) }
+    var conversion by remember { mutableStateOf<com.cndrih.aigaming.data.CurrencyConversion?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var explaining by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Fetch the latest published PGK reference rates to convert an amount.") }
+    var aiExplanation by remember { mutableStateOf<String?>(null) }
+
+    fun calculateCurrent() {
+        val value = amount.toDoubleOrNull()
+        val rates = snapshot
+        if (value == null || !value.isFinite() || value < 0.0) {
+            conversion = null
+            status = "Enter a valid non-negative amount."
+            return
+        }
+        if (rates == null) {
+            conversion = null
+            status = "No exchange-rate snapshot is cached. Refresh rates while online."
+            return
+        }
+        try {
+            conversion = CurrencyConversionCalculator.toTarget(value, selectedCurrency, "PGK", rates)
+            status = "Converted with the latest available published reference rate."
+            aiExplanation = null
+        } catch (error: Exception) {
+            conversion = null
+            status = error.message ?: "Could not convert this currency."
+        }
+    }
+
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("CURRENCY CONVERTER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Convert bookmaker balances, stakes or hypothetical winnings into Papua New Guinea kina (PGK).")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = amount,
+                    onValueChange = { amount = it; conversion = null; aiExplanation = null },
+                    label = { Text("Amount") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Box {
+                    OutlinedButton(onClick = { currencyMenu = true }) { Text(selectedCurrency) }
+                    DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
+                        currencies.forEach { code ->
+                            DropdownMenuItem(
+                                text = { Text(code) },
+                                onClick = { selectedCurrency = code; currencyMenu = false; conversion = null; aiExplanation = null }
+                            )
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !loading,
+                    onClick = {
+                        scope.launch {
+                            loading = true
+                            status = "Fetching latest PGK reference rates…"
+                            try {
+                                val latest = CurrencyRateClient().fetch("PGK")
+                                cache.save(latest)
+                                snapshot = latest
+                                calculateCurrent()
+                            } catch (error: Exception) {
+                                val cached = cache.latest("PGK")
+                                if (cached != null) {
+                                    snapshot = cached
+                                    status = "Live refresh failed; using cached provider reference rates."
+                                    calculateCurrent()
+                                } else {
+                                    status = error.message ?: "Could not fetch exchange rates."
+                                }
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (loading) "Refreshing…" else "Refresh rates") }
+                OutlinedButton(
+                    enabled = conversion != null && !explaining,
+                    onClick = {
+                        val result = conversion ?: return@OutlinedButton
+                        val rate = snapshot ?: return@OutlinedButton
+                        scope.launch {
+                            explaining = true
+                            aiExplanation = null
+                            try {
+                                val prefs = context.getSharedPreferences("provider_settings", Context.MODE_PRIVATE)
+                                val config = AiProviderConfig(
+                                    baseUrl = prefs.getString("base_url", "https://api.openai.com/v1").orEmpty(),
+                                    model = prefs.getString("model", "gpt-4.1-mini").orEmpty(),
+                                    apiKey = SecureApiKeyStore(context.applicationContext).read().orEmpty(),
+                                    apiKeyHeader = prefs.getString("ai_key_header", "Authorization").orEmpty(),
+                                    apiKeyPrefix = prefs.getString("ai_key_prefix", "Bearer ").orEmpty()
+                                )
+                                val prompt = "Explain this conversion without changing the supplied numbers. " +
+                                    "Identify this as a reference rate, not a guaranteed bank, card, bookmaker or cash-out rate. " +
+                                    "Source amount: " + result.sourceAmount + " " + result.sourceCode +
+                                    ". Target amount: " + String.format(java.util.Locale.US, "%.2f", result.targetAmount) + " PGK" +
+                                    ". Effective rate: 1 " + result.sourceCode + " = " +
+                                    String.format(java.util.Locale.US, "%.6f", result.effectiveRate) + " PGK" +
+                                    ". Rate date UTC: " + java.time.Instant.ofEpochSecond(rate.lastUpdateUnixSeconds).toString() +
+                                    ". Provider: " + rate.provider + ". Mention operator fees and actual payment rates may differ."
+                                val answer = OpenAiCompatibleClient().complete(
+                                    config,
+                                    "You are AIGaming's currency conversion explainer. Explain supplied calculations only. Never invent an exchange rate, alter a numeric result, or provide wagering advice.",
+                                    prompt
+                                )
+                                aiExplanation = answer.text
+                            } catch (error: Exception) {
+                                status = "AI explanation unavailable: " + (error.message ?: error.javaClass.simpleName)
+                            } finally {
+                                explaining = false
+                            }
+                        }
+                    }
+                ) { Text(if (explaining) "Explaining…" else "Explain with AI") }
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            conversion?.let { result ->
+                HorizontalDivider()
+                Text(
+                    String.format(java.util.Locale.US, "%.2f %s", result.sourceAmount, result.sourceCode),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    "K" + String.format(java.util.Locale.US, "%,.2f", result.targetAmount),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    "1 " + result.sourceCode + " = " +
+                        String.format(java.util.Locale.US, "%.6f", result.effectiveRate) + " PGK",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                snapshot?.let { current ->
+                    val nextUpdate = java.time.Instant.ofEpochSecond(current.nextUpdateUnixSeconds)
+                    val rateDate = java.time.Instant.ofEpochSecond(current.lastUpdateUnixSeconds)
+                    Text(
+                        "Reference rate published " + rateDate.toString() + " · next provider update " + nextUpdate.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (System.currentTimeMillis() >= current.nextUpdateUnixSeconds * 1000L) {
+                        Text("Provider update time has passed; refresh before relying on this reference rate.", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            aiExplanation?.let {
+                HorizontalDivider()
+                Text("AI EXPLANATION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(it, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.exchangerate-api.com")))
+                }
+            }) { Text("Rates supplied by ExchangeRate-API") }
+            Text(
+                "The free open-access feed updates once per day and requires attribution. These are reference rates, not tick-by-tick FX quotes or guaranteed bank/operator payout rates. Decimal betting odds are ratios and are not currency-converted; monetary stakes and returns are.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 private fun BookmakerComparisonCard(
     homeTeam: String,
@@ -972,11 +1168,16 @@ private fun BookmakerComparisonCard(
     val settingsStore = remember { OddsApiSettingsStore(context.applicationContext) }
     val settings = remember { settingsStore.settings() }
     val apiKey = remember { settingsStore.apiKey() }
+    val rateCache = remember { CurrencyRateCacheStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val predictedIndex = modelProbabilities.indices.maxByOrNull { modelProbabilities[it] } ?: 0
     val predictedSelection = outcomeNames.getOrNull(predictedIndex).orEmpty()
     val predictedProbability = modelProbabilities.getOrElse(predictedIndex) { 0.0 }
     var stake by rememberSaveable(homeTeam, awayTeam) { mutableStateOf("10.00") }
+    var payoutCurrency by rememberSaveable(homeTeam, awayTeam) { mutableStateOf("USD") }
+    var currencyMenuExpanded by remember { mutableStateOf(false) }
+    var fxSnapshot by remember { mutableStateOf(rateCache.latest("PGK")) }
+    var fxLoading by remember { mutableStateOf(false) }
     var matchedEvent by remember(homeTeam, awayTeam) { mutableStateOf<OddsApiEvent?>(null) }
     var retrievedAt by remember(homeTeam, awayTeam) { mutableStateOf<Long?>(null) }
     var status by remember(homeTeam, awayTeam) {
@@ -1003,15 +1204,54 @@ private fun BookmakerComparisonCard(
                 AssistChip(onClick = {}, label = { Text("External platforms") })
             }
             Text("Predicted outcome: " + predictedSelection + " · " + formatPercent(predictedProbability))
-            OutlinedTextField(
-                value = stake,
-                onValueChange = { stake = it },
-                label = { Text("Illustrative stake (PGK)") },
-                supportingText = { Text("Calculation only. This is not a suggested stake.") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = stake,
+                    onValueChange = { stake = it },
+                    label = { Text("Illustrative stake (" + payoutCurrency + ")") },
+                    supportingText = { Text("Calculator only; not a suggested stake.") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Box {
+                    OutlinedButton(onClick = { currencyMenuExpanded = true }) { Text(payoutCurrency) }
+                    DropdownMenu(expanded = currencyMenuExpanded, onDismissRequest = { currencyMenuExpanded = false }) {
+                        listOf("PGK", "USD", "AUD", "EUR", "GBP", "NZD", "FJD", "SGD", "JPY").forEach { code ->
+                            DropdownMenuItem(
+                                text = { Text(code) },
+                                onClick = { payoutCurrency = code; currencyMenuExpanded = false }
+                            )
+                        }
+                    }
+                }
+            }
+            if (payoutCurrency != "PGK") {
+                OutlinedButton(
+                    enabled = !fxLoading,
+                    onClick = {
+                        scope.launch {
+                            fxLoading = true
+                            try {
+                                val latest = CurrencyRateClient().fetch("PGK")
+                                rateCache.save(latest)
+                                fxSnapshot = latest
+                            } catch (error: Exception) {
+                                fxSnapshot = rateCache.latest("PGK")
+                                status = "FX refresh failed; " +
+                                    (if (fxSnapshot == null) "no cached PGK reference rate is available." else "cached reference rates are being used.")
+                            } finally {
+                                fxLoading = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (fxLoading) "Refreshing PGK reference rates…" else "Refresh USD/AUD/etc. conversion to PGK") }
+            }
             Button(
                 enabled = !loading,
                 onClick = {
@@ -1030,7 +1270,7 @@ private fun BookmakerComparisonCard(
                                 markets = "h2h"
                             )
                             retrievedAt = snapshot.retrievedAtEpochMs
-                            matchedEvent = snapshot.events.firstOrNull {
+                            val eventMatch = snapshot.events.firstOrNull {
                                 EventNameMatcher.isExactMatch(
                                     requestedHome = homeTeam,
                                     requestedAway = awayTeam,
@@ -1038,11 +1278,24 @@ private fun BookmakerComparisonCard(
                                     feedAway = it.awayTeam
                                 )
                             }
+                            matchedEvent = eventMatch
+                            if (eventMatch != null) {
+                                withContext(Dispatchers.IO) {
+                                    val eventStore = CanonicalEventStore(context.applicationContext)
+                                    try {
+                                        eventStore.upsertEvent(
+                                            OddsApiEventMapper.map(eventMatch, snapshot.retrievedAtEpochMs)
+                                        )
+                                    } finally {
+                                        eventStore.close()
+                                    }
+                                }
+                            }
                             status = if (matchedEvent == null) {
                                 "No exact event match was returned. Check the sport key and region in Settings; no unrelated prices are shown."
                             } else {
                                 "Matched " + matchedEvent!!.homeTeam + " vs " + matchedEvent!!.awayTeam +
-                                    ". Prices are supplied by the configured odds feed."
+                                    ". Event saved to the canonical sports store."
                             }
                         } catch (error: Exception) {
                             status = error.message ?: "Could not fetch bookmaker prices."
@@ -1067,7 +1320,7 @@ private fun BookmakerComparisonCard(
                 Text("Current quotes for the highest-probability model outcome · H2H market")
                 val stakeValue = stake.toDoubleOrNull()
                 if (stakeValue == null || !stakeValue.isFinite() || stakeValue <= 0.0) {
-                    Text("Enter a valid positive PGK amount to calculate the illustrative payout.")
+                    Text("Enter a valid positive amount to calculate the illustrative payout.")
                 } else if (offers.isEmpty()) {
                     Text("The matched event has no returned H2H price for '" + predictedSelection + "'.")
                 } else {
@@ -1108,11 +1361,39 @@ private fun BookmakerComparisonCard(
                                 )
                                 if (estimate != null) {
                                     Text(
-                                        "Gross return K" + String.format(java.util.Locale.US, "%.2f", estimate.grossReturn) +
-                                            " · Net profit K" + String.format(java.util.Locale.US, "%.2f", estimate.netProfit) + " if it wins",
+                                        payoutCurrency + " " + String.format(java.util.Locale.US, "%,.2f", estimate.grossReturn) +
+                                            " gross · " + payoutCurrency + " " + String.format(java.util.Locale.US, "%,.2f", estimate.netProfit) + " net if it wins",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
+                                    if (payoutCurrency == "PGK") {
+                                        Text("PGK K" + String.format(java.util.Locale.US, "%,.2f", estimate.grossReturn) + " gross return")
+                                    } else {
+                                        val conversion = fxSnapshot?.let { rate ->
+                                            runCatching {
+                                                CurrencyConversionCalculator.toTarget(
+                                                    estimate.grossReturn, payoutCurrency, "PGK", rate
+                                                )
+                                            }.getOrNull()
+                                        }
+                                        if (conversion != null) {
+                                            val netPng = CurrencyConversionCalculator.toTarget(
+                                                estimate.netProfit, payoutCurrency, "PGK", fxSnapshot!!
+                                            )
+                                            Text(
+                                                "≈ PGK K" + String.format(java.util.Locale.US, "%,.2f", conversion.targetAmount) +
+                                                    " gross · K" + String.format(java.util.Locale.US, "%,.2f", netPng.targetAmount) + " net",
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                            Text(
+                                                "FX reference date: " + java.time.Instant.ofEpochSecond(conversion.rateDateUnixSeconds).toString(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        } else {
+                                            Text("Refresh PGK reference rates to show the equivalent Kina payout.")
+                                        }
+                                    }
                                 }
                                 val effectiveUpdate = updateTime ?: retrievedAt
                                 if (effectiveUpdate != null) {
@@ -1155,7 +1436,7 @@ private fun BookmakerComparisonCard(
                 }
             }
             Text(
-                "Prices can move or be suspended before an operator accepts a wager. Gross return includes the illustrative stake; net profit excludes it. Actual settlement, limits, fees, taxes and void rules are controlled by each operator. AIGaming does not place bets.",
+                "Decimal odds are ratios, not currencies. Only stake and payout amounts are converted. FX reference data is published daily; actual bookmaker/bank conversion, fees and settlement can differ. AIGaming does not place bets.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

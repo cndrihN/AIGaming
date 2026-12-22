@@ -92,7 +92,14 @@ class CanonicalEventStore(context: Context) : SQLiteOpenHelper(
             put("retrieved_at", event.retrievedAtEpochMs)
             put("metadata_json", event.metadataJson)
         }
-        writableDatabase.insertWithOnConflict(EVENTS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        val db = writableDatabase
+        val updated = db.update(
+            EVENTS,
+            values,
+            "provider_id = ? AND provider_event_id = ?",
+            arrayOf(event.providerId, event.providerEventId)
+        )
+        if (updated == 0) db.insertOrThrow(EVENTS, null, values)
     }
 
     fun saveResult(providerEvent: CanonicalSportEvent, result: CanonicalEventResult) {
