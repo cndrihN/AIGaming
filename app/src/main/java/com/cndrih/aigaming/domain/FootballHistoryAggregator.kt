@@ -79,7 +79,7 @@ object FootballHistoryAggregator {
         )
 
         data class Totals(var matches: Int = 0, var scored: Int = 0, var conceded: Int = 0) {
-            fun toStats() = TeamVenueStats(matches, scored, conceded)
+            fun toStats() = TeamVenueStats(this.matches, scored, conceded)
         }
         data class MutableTeam(val home: Totals = Totals(), val away: Totals = Totals())
 
