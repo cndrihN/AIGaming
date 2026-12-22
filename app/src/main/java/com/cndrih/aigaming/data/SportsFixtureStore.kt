@@ -184,6 +184,41 @@ class SportsFixtureStore(context: Context) : SQLiteOpenHelper(
         return quotes
     }
 
+    /** Removes stale locally cached snapshots by retrieval time, preserving prediction history. */
+    fun pruneStaleCache(
+        maxAgeMs: Long,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): Int {
+        require(maxAgeMs in 1..(365L * 24L * 60L * 60L * 1000L)) {
+            "Cache retention must be between 1 millisecond and 365 days."
+        }
+        val cutoff = (nowEpochMs - maxAgeMs).coerceAtLeast(0L)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(ODDS, "retrieved_at < ?", arrayOf(cutoff.toString()))
+            val removed = db.delete(FIXTURES, "retrieved_at < ?", arrayOf(cutoff.toString()))
+            db.setTransactionSuccessful()
+            return removed
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Clears fixture and quote cache only; saved prediction history is stored separately. */
+    fun clearCache(): Int {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(ODDS, null, null)
+            val removed = db.delete(FIXTURES, null, null)
+            db.setTransactionSuccessful()
+            return removed
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     /** Explicit retention helper; never silently discards provider history during sync. */
     fun pruneBefore(cutoffEpochMs: Long): Int {
         val db = writableDatabase
