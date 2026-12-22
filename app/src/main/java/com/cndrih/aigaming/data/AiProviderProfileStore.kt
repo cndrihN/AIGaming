@@ -35,6 +35,10 @@ class AiProviderProfileStore(context: Context) {
         )
         val oldKey = runCatching { secrets.read() }.getOrNull()
         saveProfile(profile, oldKey, activate = true)
+        // Remove the legacy credential only after the encrypted profile slot can read it back.
+        if (oldKey != null && runCatching { secrets.read(credentialSlot(profile.id)) }.getOrNull() == oldKey) {
+            secrets.clear()
+        }
     }
 
     fun listProfiles(): List<AiProviderProfile> {
