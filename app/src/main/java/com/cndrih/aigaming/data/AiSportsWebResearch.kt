@@ -363,7 +363,7 @@ class AiSportsResearchAgent(
                 val finalResponse = requestModel(config, messages, false)
                 answer = finalResponse.optJSONArray("choices")?.optJSONObject(0)
                     ?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
-                return@repeat
+                break
             }
         }
         AgentRun(
@@ -382,7 +382,7 @@ class AiSportsResearchAgent(
             require(base.startsWith("https://") || base.startsWith("http://10.0.2.2")) { "Remote AI endpoints must use HTTPS." }
             val payload = JSONObject().put("model", config.model).put("messages", messages)
                 .put("temperature", 0.1).put("max_tokens", 2200)
-            if (enableTools) payload.put("tools", toolDefinitions()).put("tool_choice", "auto")
+            if (enableTools) payload.put("tools", toolDefinitions()).put("tool_choice", if (messages.length() == 2) "required" else "auto")
             val request = Request.Builder().url(base + "/chat/completions")
                 .header(config.apiKeyHeader, config.apiKeyPrefix + config.apiKey)
                 .header("Content-Type", "application/json")
