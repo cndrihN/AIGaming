@@ -584,7 +584,7 @@ class AiSportsResearchAgent(
             append("sourceUrls (exact URLs supplied by search results), and caveat. Currency pair: 1 ").append(from).append(" = ? ").append(to).append(". ")
             append("If evidence is missing, stale, contradictory, or only inverse is given without a safe derivation, return targetPerUnit as null.")
         }
-        val run = execute(config, braveApiKey, query, system)
+        val run = execute(config, query, system)
         val json = extractJson(run.answer) ?: throw IllegalStateException("The model did not return a structured exchange-rate quote.")
         val rate = if (json.isNull("targetPerUnit")) Double.NaN else json.optDouble("targetPerUnit", Double.NaN)
         require(rate.isFinite() && rate > 0.0000001 && rate < 1_000_000.0) {
