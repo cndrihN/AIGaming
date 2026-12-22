@@ -1051,7 +1051,7 @@ private fun CurrencyConversionCard() {
                                 val fxKey = SecureApiKeyStore(context.applicationContext).read("currencyapi")
                                 val fxPrefs = context.getSharedPreferences("fx_provider_settings", Context.MODE_PRIVATE)
                                 val cadence = fxPrefs.getLong("expected_refresh_seconds", 3_600L)
-                                val latest = if (!fxKey.isNullOrBlank()) CurrencyApiRateClient().fetch(fxKey, "PGK", cadence)
+                                val latest = if (!fxKey.isNullOrBlank()) CurrencyApiRateClient(baseUrl = fxPrefs.getString("base_url", "https://api.currencyapi.com") ?: "https://api.currencyapi.com").fetch(fxKey, "PGK", cadence)
                                     else CurrencyRateClient().fetch("PGK")
                                 cache.save(latest)
                                 snapshot = latest
@@ -1270,7 +1270,8 @@ private fun BookmakerComparisonCard(
                         try {
                             val secret = apiKey.orEmpty()
                             require(secret.isNotBlank()) { "Save an Odds API key in Settings before fetching bookmaker prices." }
-                            val snapshot = OddsApiClient().fetchEventOdds(
+                            val configuredOddsBase = context.getSharedPreferences("odds_api_settings", Context.MODE_PRIVATE).getString("base_url", "https://api.the-odds-api.com") ?: "https://api.the-odds-api.com"
+                            val snapshot = OddsApiClient(baseUrl = configuredOddsBase).fetchEventOdds(
                                 apiKey = secret,
                                 sportKey = settings.sportKey,
                                 regions = settings.regions,
@@ -1679,6 +1680,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
     val oddsStore = remember { OddsApiSettingsStore(context.applicationContext) }
     val savedOddsSettings = remember { oddsStore.settings() }
     var oddsApiSportKey by remember { mutableStateOf(savedOddsSettings.sportKey) }
+    var oddsApiBaseUrl by remember { mutableStateOf(savedOddsSettings.baseUrl) }
     var oddsApiRegions by remember { mutableStateOf(savedOddsSettings.regions) }
     var oddsApiKey by remember { mutableStateOf("") }
     var oddsApiStatus by remember { mutableStateOf("No Odds API connection tested in this session.") }
@@ -1686,6 +1688,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
     var oddsApiSports by remember { mutableStateOf<List<com.cndrih.aigaming.data.OddsApiSport>>(emptyList()) }
     val fxPrefs = remember { context.getSharedPreferences("fx_provider_settings", Context.MODE_PRIVATE) }
     var fxApiKey by remember { mutableStateOf("") }
+    var fxBaseUrl by remember { mutableStateOf(fxPrefs.getString("base_url", "https://api.currencyapi.com") ?: "https://api.currencyapi.com") }
     var fxCadence by remember { mutableStateOf(fxPrefs.getLong("expected_refresh_seconds", 3_600L).toString()) }
     var fxMenuExpanded by remember { mutableStateOf(false) }
     var fxStatus by remember { mutableStateOf("Daily free reference rates remain available as a fallback.") }
@@ -1787,7 +1790,8 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("FOREIGN EXCHANGE RATES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Optional currencyapi.com integration. Select only the refresh cadence included in your purchased plan. The daily free feed remains the fallback.")
+                    Text("Optional currencyapi.com integration. Select only the refresh cadence included in your purchased plan. You can change the HTTPS endpoint for a compatible currencyapi deployment. The daily free feed remains the fallback.")
+                    OutlinedTextField(value = fxBaseUrl, onValueChange = { fxBaseUrl = it }, label = { Text("Currency API endpoint") }, supportingText = { Text("Default: https://api.currencyapi.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(
                         value = fxApiKey, onValueChange = { fxApiKey = it },
                         label = { Text("currencyapi API key (blank keeps saved key)") },
@@ -1813,8 +1817,9 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                         try {
                             val cadence = fxCadence.toLongOrNull()
                             require(cadence != null && cadence in listOf(60L, 900L, 3_600L)) { "Select a supported plan cadence." }
+                            require(fxBaseUrl.trim().startsWith("https://")) { "Currency API endpoint must use HTTPS." }
                             if (fxApiKey.isNotBlank()) SecureApiKeyStore(context.applicationContext).save(fxApiKey.trim(), "currencyapi")
-                            fxPrefs.edit().putLong("expected_refresh_seconds", cadence!!).apply()
+                            fxPrefs.edit().putLong("expected_refresh_seconds", cadence!!).putString("base_url", fxBaseUrl.trim().trimEnd('/')).apply()
                             fxApiKey = ""
                             fxStatus = "FX provider settings saved. Credentials are encrypted on this device."
                         } catch (error: Exception) { fxStatus = error.message ?: "Could not save FX settings." }
@@ -1971,6 +1976,37 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
         }
 
         item {
+            val historyPrefs = context.getSharedPreferences("history_gateway_settings", Context.MODE_PRIVATE)
+            var historyGatewayUrl by remember { mutableStateOf(historyPrefs.getString("base_url", "") ?: "") }
+            var historyGatewayToken by remember { mutableStateOf("") }
+            var historyStatus by remember { mutableStateOf("Configure your AIGaming licensed-results gateway. Provider credentials must stay on the server.") }
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("LICENSED HISTORICAL RESULTS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("Enter the AIGaming gateway URL and app access token. Sportradar, SportsDataIO or other upstream provider secrets belong on your backend, never in this Android app.")
+                    OutlinedTextField(historyGatewayUrl, { historyGatewayUrl = it }, label = { Text("Gateway HTTPS base URL") }, placeholder = { Text("https://data.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(historyGatewayToken, { historyGatewayToken = it }, label = { Text("Gateway access token (blank keeps saved token)") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    Button(onClick = {
+                        try {
+                            val endpoint = historyGatewayUrl.trim().trimEnd('/')
+                            require(endpoint.startsWith("https://")) { "Historical results gateway must use HTTPS." }
+                            historyPrefs.edit().putString("base_url", endpoint).apply()
+                            if (historyGatewayToken.isNotBlank()) SecureApiKeyStore(context.applicationContext).save(historyGatewayToken.trim(), "history_gateway")
+                            historyGatewayToken = ""
+                            historyStatus = "Gateway settings saved. Upstream provider licence and server deployment still need to be configured."
+                        } catch (error: Exception) { historyStatus = error.message ?: "Could not save gateway settings." }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Save historical data gateway") }
+                    OutlinedButton(onClick = {
+                        SecureApiKeyStore(context.applicationContext).clear("history_gateway")
+                        historyGatewayToken = ""
+                        historyStatus = "Gateway token removed from this device."
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Remove gateway token") }
+                    Text(historyStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        item {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("LIVE BOOKMAKER ODDS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -1979,6 +2015,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    OutlinedTextField(value = oddsApiBaseUrl, onValueChange = { oddsApiBaseUrl = it }, label = { Text("Odds API endpoint") }, supportingText = { Text("Default: https://api.the-odds-api.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(
                         value = oddsApiKey,
                         onValueChange = { oddsApiKey = it },
@@ -2007,7 +2044,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                         onClick = {
                             try {
                                 oddsStore.save(
-                                    OddsApiSettings(oddsApiSportKey.trim(), oddsApiRegions.trim()),
+                                    OddsApiSettings(oddsApiSportKey.trim(), oddsApiRegions.trim(), oddsApiBaseUrl.trim()),
                                     oddsApiKey.takeIf { it.isNotBlank() }
                                 )
                                 oddsApiKey = ""
@@ -2026,7 +2063,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                 oddsApiStatus = "Checking the Odds API and loading supported sport keys…"
                                 try {
                                     val secret = oddsApiKey.takeIf { it.isNotBlank() } ?: oddsStore.apiKey().orEmpty()
-                                    val sports = OddsApiClient().fetchSports(secret)
+                                    val sports = OddsApiClient(baseUrl = oddsApiBaseUrl.trim()).fetchSports(secret)
                                     oddsApiSports = sports.filter { it.active }
                                     oddsApiStatus = "Connected. " + oddsApiSports.size +
                                         " in-season sport keys returned. Use the exact key for the selected competition, such as soccer_epl."
