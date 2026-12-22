@@ -3,6 +3,12 @@
 ## Product architecture
 AIGaming is a native Android sports intelligence application. The Android client owns presentation, local history, provider configuration and user privacy. Licensed data providers supply sports facts. Statistical domain models calculate probabilities. OpenAI-compatible models explain supplied evidence; they do not invent data or override statistical probabilities.
 
+## Sport catalogue and model routing
+- The dashboard catalogue follows the complete 36-entry category list supplied for bet365, in its supplied order.
+- Every category has a stable ID, provider sport code, model family, model approach and primary market metadata in `SportRegistry`.
+- UEFA Champions League is represented as a football competition category, not a standalone sport. The current generic fixture-feed contract does not yet support competition filters, so the UI does not pretend that a football feed is UEFA-only.
+- Football is the only category currently marked as having an implemented statistical baseline. Other entries are model-routing specifications, not claims that calibrated predictors already exist. Each family requires its own feature pipeline, sport-specific settlement rules, backtesting and calibration before predictions are enabled.
+
 ## Layers
 - **Presentation:** Jetpack Compose + Material 3 screens for dashboard, fixture details, prediction lab, insights and settings; dark/light themes and green accent.
 - **Domain:** normalized sports entities, venue-aware football strengths, xG estimates, sport-specific models, market probabilities, evidence quality and prediction records.
