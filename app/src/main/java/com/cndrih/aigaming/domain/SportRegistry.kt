@@ -2,7 +2,7 @@ package com.cndrih.aigaming.domain
 
 enum class SportModelFamily { TEAM_SCORE, PLAYER_RATING, FIGHTER_OUTCOME, RACING, TOURNAMENT, CRICKET, ESPORTS, ENVIRONMENTAL }
 enum class SportCategoryType { SPORT, COMPETITION }
-enum class ModelAvailability { FOOTBALL_BASELINE, BASKETBALL_BASELINE, BASEBALL_BASELINE, AMERICAN_FOOTBALL_BASELINE, ELO_HEAD_TO_HEAD_BASELINE, MODEL_PIPELINE_PENDING }
+enum class ModelAvailability { FOOTBALL_BASELINE, BASKETBALL_BASELINE, BASEBALL_BASELINE, AMERICAN_FOOTBALL_BASELINE, RUGBY_UNION_BASELINE, ELO_HEAD_TO_HEAD_BASELINE, MODEL_PIPELINE_PENDING }
 
 data class SportDefinition(
     val id: String,
@@ -42,7 +42,7 @@ object SportRegistry {
         sport("lacrosse", "Lacrosse", SportModelFamily.TEAM_SCORE, "Possession efficiency, faceoffs, shot quality and goalie performance", "Match winner", "Handicap", "Total goals"),
         sport("mma", "MMA", SportModelFamily.FIGHTER_OUTCOME, "Opponent-adjusted striking, wrestling, grappling, age, reach and camp changes", "Fight winner", "Method of victory", "Rounds"),
         sport("motor-sports", "Motor Sports", SportModelFamily.RACING, "Qualifying, pace, circuit fit, reliability, team and race conditions", "Race winner", "Podium", "Head-to-head"),
-        sport("rugby-union", "Rugby Union", SportModelFamily.TEAM_SCORE, "Set-piece, territory, possession, discipline and scoring efficiency", "Match winner", "Handicap", "Total points"),
+        sport("rugby-union", "Rugby Union", SportModelFamily.TEAM_SCORE, "22-entry scoring, set-piece, territory, discipline and scoring efficiency", "Match winner", "Handicap", "Total points", availability = ModelAvailability.RUGBY_UNION_BASELINE),
         sport("sailing", "Sailing", SportModelFamily.ENVIRONMENTAL, "Crew/boat ratings, wind, current, course, fleet and race conditions", "Race winner", "Podium", "Head-to-head"),
         sport("snooker", "Snooker", SportModelFamily.PLAYER_RATING, "Frame-level scoring, break-building, safety and opponent-adjusted ratings", "Match winner", "Frame handicap", "Total frames", availability = ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE),
         sport("speedway", "Speedway", SportModelFamily.RACING, "Rider form, gate position, track condition, heat draw and team strength", "Race winner", "Meeting winner", "Head-to-head"),
