@@ -41,7 +41,7 @@ data class PredictionResult(
     val bothTeamsToScoreProbability: Double,
     val mostLikelyScores: List<ScoreProbability>,
     val evidenceQuality: EvidenceQuality,
-    val modelName: String = MODEL_NAME
+    val modelName: String = PredictionEngine.MODEL_NAME
 )
 
 /**
