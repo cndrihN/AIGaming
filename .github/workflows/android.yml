@@ -54,6 +54,11 @@ jobs:
             fi
           done
           exit 1
+      - name: Build and verify R8-shrunk release APK
+        run: |
+          gradle --no-daemon --max-workers=2 :app:assembleRelease
+          echo "R8 release APK size:"
+          ls -lh app/build/outputs/apk/release/*.apk
       - name: Run Compose UI tests on Android 11 (API 30) emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
