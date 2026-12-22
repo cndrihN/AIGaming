@@ -71,7 +71,7 @@ object HockeyPredictionEngine {
             i.awayPowerPlayGoalsAdjustment + i.awayDisciplineGoalsAdjustment).coerceAtLeast(0.05)
         val h = poisson(home); val a = poisson(away)
         var hw=0.0; var dr=0.0; var aw=0.0; var over=0.0
-        for(x in 0..15) for(y in 0..15) {
+        for(x in 0..16) for(y in 0..16) {
             val p=h[x]*a[y]
             when { x>y -> hw+=p; x==y -> dr+=p; else -> aw+=p }
             if(totalGoalsLine!=null && x+y>totalGoalsLine) over+=p
