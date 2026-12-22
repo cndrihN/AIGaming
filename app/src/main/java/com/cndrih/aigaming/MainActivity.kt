@@ -439,6 +439,10 @@ private fun OddsChip(label: String, value: String, modifier: Modifier = Modifier
 private fun PredictionsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val historyStore = remember { PredictionHistoryStore(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    var aiExplanation by remember { mutableStateOf<String?>(null) }
+    var aiStatus by remember { mutableStateOf("") }
+    var explaining by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(historyStore.recent(100)) }
     var latest by remember { mutableStateOf<PredictionRecord?>(null) }
     var homeTeam by rememberSaveable { mutableStateOf("") }
