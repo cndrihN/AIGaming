@@ -93,7 +93,6 @@ import com.cndrih.aigaming.data.OddsApiSettingsStore
 import com.cndrih.aigaming.data.BookmakerPlatformCatalog
 import com.cndrih.aigaming.data.CanonicalEventStore
 import com.cndrih.aigaming.data.OddsApiEventMapper
-import com.cndrih.aigaming.data.OddsApiSettingsStore
 import com.cndrih.aigaming.data.OddsApiSportsFeedMapper
 import com.cndrih.aigaming.ui.theme.AIGamingTheme
 import com.cndrih.aigaming.ui.theme.GreenPrimary
