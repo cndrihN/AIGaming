@@ -618,7 +618,7 @@ class AiSportsResearchAgent(
         config: AiProviderConfig,
         userQuery: String,
         systemPrompt: String
-    ): AgentRun = withTimeout(100_000L) {
+    ): AgentRun = withTimeout(240_000L) {
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put("content", systemPrompt))
             .put(JSONObject().put("role", "user").put("content", userQuery))
