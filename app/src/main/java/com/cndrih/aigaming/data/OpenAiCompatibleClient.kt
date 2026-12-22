@@ -13,7 +13,9 @@ import java.util.concurrent.TimeUnit
 data class AiProviderConfig(
     val baseUrl: String,
     val model: String,
-    val apiKey: String
+    val apiKey: String,
+    val apiKeyHeader: String = "Authorization",
+    val apiKeyPrefix: String = "Bearer "
 )
 
 data class AiChatResult(
@@ -35,6 +37,8 @@ class OpenAiCompatibleClient(
         withContext(Dispatchers.IO) {
             require(config.apiKey.isNotBlank()) { "Configure an API key first." }
             require(config.model.isNotBlank()) { "Model ID is required." }
+            require(config.apiKeyHeader.matches(Regex("[A-Za-z0-9-]{1,64}"))) { "API key header is invalid." }
+            require(!config.apiKeyPrefix.contains('\n') && !config.apiKeyPrefix.contains('\r')) { "API key prefix is invalid." }
             val base = config.baseUrl.trim().trimEnd('/')
             require(base.startsWith("https://") || base.startsWith("http://10.0.2.2")) {
                 "Remote AI endpoints must use HTTPS."
@@ -46,9 +50,10 @@ class OpenAiCompatibleClient(
                 .put("model", config.model)
                 .put("messages", messages)
                 .put("temperature", 0.2)
+                .put("max_tokens", 300)
             val request = Request.Builder()
                 .url("$base/chat/completions")
-                .header("Authorization", "Bearer ${config.apiKey}")
+                .header(config.apiKeyHeader, config.apiKeyPrefix + config.apiKey)
                 .header("Content-Type", "application/json")
                 .post(payload.toString().toRequestBody("application/json".toMediaType()))
                 .build()
