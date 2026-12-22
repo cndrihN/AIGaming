@@ -103,7 +103,7 @@ fun SportScenarioPredictionCard(sport: SportDefinition) {
                     status = error.message ?: "Unable to calculate this scenario. Check the inputs."
                 }
             }, modifier = Modifier.fillMaxWidth()) {
-                Text("Calculate \${sport.displayName} scenario")
+                Text("Calculate ${sport.displayName} scenario")
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             result?.let { prediction ->
@@ -116,7 +116,7 @@ fun SportScenarioPredictionCard(sport: SportDefinition) {
                     ScenarioProbability(prediction.participantB, prediction.probabilityB, Modifier.weight(1f))
                 }
                 LinearProgressIndicator(progress = { prediction.probabilityA }, modifier = Modifier.fillMaxWidth())
-                Text("Evidence: \${prediction.evidenceLabel} · score \${String.format(Locale.US, "%.2f", prediction.evidenceScore)}", style = MaterialTheme.typography.bodySmall)
+                Text("Evidence: ${prediction.evidenceLabel} · score ${String.format(Locale.US, "%.2f", prediction.evidenceScore)}", style = MaterialTheme.typography.bodySmall)
                 Text(
                     "Pairwise scenario estimates only—not outright race/field win probabilities, score/set projections or calibrated market probabilities. Dedicated provider-backed sport models and validation are still required.",
                     style = MaterialTheme.typography.bodySmall,
