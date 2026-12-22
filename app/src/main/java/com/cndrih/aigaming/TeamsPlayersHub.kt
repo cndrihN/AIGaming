@@ -55,8 +55,6 @@ fun TeamsPlayersHub(sport: String) {
                     ?: error("AI web research is not configured on this device.")
                 val aiKey = aiStore.apiKey(aiProfile.id)
                     ?: error("The configured AI model has no saved API key.")
-                val webKey = SecureApiKeyStore(context.applicationContext).read("brave_search")
-                    ?: error("Add a Brave Search API key in Settings to enable AI web research.")
                 val selectedModel = if (aiProfile.model.equals(AiModelCatalogClient.AUTOMATIC_MODEL_ID, ignoreCase = true)) {
                     val availableModels = AiModelCatalogClient().listModels(
                         baseUrl = aiProfile.baseUrl,
@@ -71,7 +69,6 @@ fun TeamsPlayersHub(sport: String) {
                 }
                 val result = AiSportsResearchAgent().research(
                     config = AiProviderConfig(aiProfile.baseUrl, selectedModel, aiKey, aiProfile.apiKeyHeader, aiProfile.apiKeyPrefix),
-                    braveApiKey = webKey,
                     sport = sport,
                     query = searchQuery.trim(),
                     mode = selectedMode
