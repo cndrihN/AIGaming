@@ -36,6 +36,8 @@ import com.cndrih.aigaming.data.PredictionHistoryStore
 import com.cndrih.aigaming.data.NormalizedSportsDataClient
 import com.cndrih.aigaming.data.SportsProviderProfile
 import com.cndrih.aigaming.data.SportsProviderProfileStore
+import com.cndrih.aigaming.data.SportsFixtureStore
+import com.cndrih.aigaming.data.StoredSportsFixture
 import com.cndrih.aigaming.domain.EvidenceQuality
 import com.cndrih.aigaming.domain.MatchOutcome
 import com.cndrih.aigaming.domain.PredictionEngine
@@ -86,7 +88,6 @@ private val previewFixtures = listOf(
 private fun AIGamingApp() {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var darkMode by rememberSaveable { mutableStateOf(true) }
-    var refreshing by remember { mutableStateOf(false) }
     var refreshToken by remember { mutableIntStateOf(0) }
 
     AIGamingTheme(darkTheme = darkMode) {
@@ -100,11 +101,7 @@ private fun AIGamingApp() {
                         }
                     },
                     actions = {
-                        IconButton(onClick = {
-                            refreshing = true
-                            refreshToken++
-                            refreshing = false
-                        }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh") }
+                        IconButton(onClick = { refreshToken++ }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh") }
                     }
                 )
             },
@@ -128,7 +125,7 @@ private fun AIGamingApp() {
             }
         ) { padding ->
             when (selectedTab) {
-                AppTab.HOME -> DashboardScreen(Modifier.padding(padding), refreshing, { refreshing = it }, refreshToken)
+                AppTab.HOME -> DashboardScreen(Modifier.padding(padding), refreshToken)
                 AppTab.PREDICT -> PredictionsScreen(Modifier.padding(padding))
                 AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding))
                 AppTab.SETTINGS -> SettingsScreen(
@@ -143,20 +140,59 @@ private fun AIGamingApp() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DashboardScreen(
-    modifier: Modifier = Modifier,
-    refreshing: Boolean,
-    onRefreshing: (Boolean) -> Unit,
-    refreshToken: Int
-) {
+private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
+    val context = LocalContext.current
+    val profileStore = remember { SportsProviderProfileStore(context.applicationContext) }
+    val fixtureStore = remember { SportsFixtureStore(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+
     var sport by rememberSaveable { mutableStateOf("Football") }
     val sports = listOf("Football", "Basketball", "Tennis", "Rugby", "Cricket")
+    var profiles by remember { mutableStateOf(profileStore.listProfiles()) }
+    var selectedProfileId by rememberSaveable { mutableStateOf("") }
+    var providerMenuExpanded by remember { mutableStateOf(false) }
+    var storedFixtures by remember { mutableStateOf(fixtureStore.upcoming()) }
+    var feedStatus by remember { mutableStateOf("Connect a permitted sports-data API in Settings to load real fixtures.") }
+    var loading by remember { mutableStateOf(false) }
+
+    val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId } ?: profiles.firstOrNull()
+
+    val refreshFeed: () -> Unit = {
+        val profile = selectedProfile
+        if (profile == null) {
+            profiles = profileStore.listProfiles()
+            feedStatus = "No sports provider saved yet. Add a permitted API in Settings."
+        } else {
+            scope.launch {
+                loading = true
+                feedStatus = "Fetching fixtures from ${profile.name}…"
+                try {
+                    val snapshot = NormalizedSportsDataClient().fetchFixtures(
+                        profile = profile,
+                        apiKey = profileStore.apiKeyFor(profile.id),
+                        sport = sport.lowercase(java.util.Locale.US)
+                    )
+                    fixtureStore.saveSnapshot(profile.id, snapshot)
+                    storedFixtures = fixtureStore.upcoming()
+                    feedStatus = "${snapshot.fixtures.size} fixtures synced from ${snapshot.providerName}. Source timestamp: " +
+                        java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
+                            .format(java.util.Date(snapshot.retrievedAtEpochMs))
+                } catch (error: Exception) {
+                    feedStatus = "Feed sync failed: " + (error.message ?: error.javaClass.simpleName)
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(refreshToken) {
+        if (refreshToken > 0) refreshFeed()
+    }
+
     PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = {
-            onRefreshing(true)
-            onRefreshing(false)
-        },
+        isRefreshing = loading,
+        onRefresh = { refreshFeed() },
         modifier = modifier.fillMaxSize()
     ) {
         LazyColumn(
@@ -185,25 +221,112 @@ private fun DashboardScreen(
                 }
             }
             item {
+                Card(shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("CONNECTED SPORTS FEED", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text("${storedFixtures.size} cached", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Box {
+                            OutlinedButton(
+                                onClick = { providerMenuExpanded = true },
+                                enabled = profiles.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(selectedProfile?.name ?: "No provider configured")
+                            }
+                            DropdownMenu(
+                                expanded = providerMenuExpanded,
+                                onDismissRequest = { providerMenuExpanded = false }
+                            ) {
+                                profiles.forEach { profile ->
+                                    DropdownMenuItem(
+                                        text = { Text(profile.name) },
+                                        onClick = {
+                                            selectedProfileId = profile.id
+                                            providerMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { refreshFeed() },
+                            enabled = selectedProfile != null && !loading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (loading) "Syncing…" else "Sync $sport fixtures") }
+                        Text(feedStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (profiles.isEmpty()) {
+                            Text("Create a sports provider profile in Settings. The API must permit automated access and return the normalized AIGaming fixture format.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            if (storedFixtures.isNotEmpty()) {
+                item {
+                    Text("Imported upcoming fixtures", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+                items(storedFixtures.take(20)) { fixture ->
+                    ImportedFixtureCard(fixture)
+                }
+            } else {
+                item {
+                    Text("No imported fixtures yet. Sync a configured provider to populate this list.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Featured fixtures", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("SAMPLE DATA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                    Text("Sample fixtures", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("DEMO DATA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                 }
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Match carousel", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Match carousel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("AUTO ROTATING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 FixtureCarousel()
             }
             item {
                 Text(
-                    "Odds and fixtures shown here are illustrative preview data, not live bookmaker prices. Connect a permitted sports-data provider in a future setup step.",
+                    "Sample cards are illustrative only. Imported fixtures and odds display the connected provider's source and timestamps. The app does not scrape bookmaker pages or bypass access restrictions.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ImportedFixtureCard(fixture: StoredSportsFixture) {
+    Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(fixture.competition, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(fixture.sport.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            Text(
+                "${fixture.homeTeam}  vs  ${fixture.awayTeam}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                java.text.SimpleDateFormat("EEE dd MMM, HH:mm", java.util.Locale.getDefault())
+                    .format(java.util.Date(fixture.startAtEpochMs)),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Source: ${fixture.providerName}", style = MaterialTheme.typography.bodySmall)
+                Text("${fixture.oddsCount} odds records", style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                "Status: ${fixture.status} · Updated: " +
+                    java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
+                        .format(java.util.Date(fixture.retrievedAtEpochMs)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
