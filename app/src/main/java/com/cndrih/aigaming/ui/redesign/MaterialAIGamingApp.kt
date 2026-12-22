@@ -160,8 +160,10 @@ fun MaterialAIGamingApp(
             isRefreshing = true
             val data = withContext(Dispatchers.IO) {
                 val retentionHours = preferences.getInt("cache_expiry_hours", 6).coerceIn(1, 24)
-                runCatching {
-                    fixtureStore.pruneStaleCache(retentionHours.toLong() * 60L * 60L * 1000L)
+                if (preferences.getBoolean("auto_cache_clearing", true)) {
+                    runCatching {
+                        fixtureStore.pruneStaleCache(retentionHours.toLong() * 60L * 60L * 1000L)
+                    }
                 }
                 Triple(
                     runCatching { fixtureStore.upcoming(limit = 500) }.getOrDefault(emptyList()),
@@ -980,6 +982,7 @@ private fun SettingsScreen(
     onClearExpiredCache: () -> Unit,
     onOpenAiSettings: () -> Unit
 ) {
+    var automaticCacheClearing by remember { mutableStateOf(preferences.getBoolean("auto_cache_clearing", true)) }
     var liveNotifications by remember { mutableStateOf(preferences.getBoolean("notify_live", true)) }
     var predictionNotifications by remember { mutableStateOf(preferences.getBoolean("notify_predictions", true)) }
     var matchReminders by remember { mutableStateOf(preferences.getBoolean("notify_reminders", false)) }
@@ -1018,6 +1021,10 @@ private fun SettingsScreen(
                     .background(MaterialTheme.colorScheme.surface).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                PreferenceSwitch("Automatic cache clearing", automaticCacheClearing) {
+                    automaticCacheClearing = it
+                    preferences.edit().putBoolean("auto_cache_clearing", it).apply()
+                }
                 Text("Cache expiry", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(1, 3, 6, 12, 24).forEach { hours ->
@@ -1031,7 +1038,7 @@ private fun SettingsScreen(
                         )
                     }
                 }
-                Text("Cached fixture snapshots older than this duration are removed on app refresh. Saved prediction history is retained.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("When enabled, fixture snapshots older than this duration are removed during app refresh. Saved prediction history is retained.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = onClearExpiredCache) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
