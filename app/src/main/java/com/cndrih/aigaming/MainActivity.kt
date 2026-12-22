@@ -579,335 +579,177 @@ private fun PredictionsScreen(
     val context = LocalContext.current
     val historyStore = remember { PredictionHistoryStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
-    var selectedSportId by rememberSaveable { mutableStateOf("football") }
-    var sportMenuExpanded by remember { mutableStateOf(false) }
-    var aiExplanation by remember { mutableStateOf<String?>(null) }
-    var aiStatus by remember { mutableStateOf("") }
-    var explaining by remember { mutableStateOf(false) }
-    var history by remember { mutableStateOf(historyStore.recent(100)) }
-    var latest by remember { mutableStateOf<PredictionRecord?>(null) }
-    var homeTeam by rememberSaveable { mutableStateOf("") }
-    var awayTeam by rememberSaveable { mutableStateOf("") }
-    var homeXg by rememberSaveable { mutableStateOf("") }
-    var awayXg by rememberSaveable { mutableStateOf("") }
-    var status by remember { mutableStateOf("Enter expected goals to run a transparent scenario.") }
+    var record by remember(selectedFixture?.fixtureId) { mutableStateOf<PredictionRecord?>(null) }
+    var status by remember { mutableStateOf("Select a fixture from Match Centre to begin its analysis.") }
+    var running by remember { mutableStateOf(false) }
+    var profileTarget by remember { mutableStateOf<String?>(null) }
+    val fixture = selectedFixture
+    val isFootball = fixture?.sport.equals("football", true)
 
-    LaunchedEffect(selectedFixture?.providerId, selectedFixture?.fixtureId) {
-        selectedFixture?.let { fixture ->
-            val isChampionsLeague = fixture.sport.equals("football", true) &&
-                (fixture.competition.contains("UEFA", true) || fixture.competition.contains("Champions League", true))
-            val matchingSport = if (isChampionsLeague) {
-                SportRegistry.byId("uefa-champions-league")
-            } else {
-                SportRegistry.byId(fixture.sport)
-                    ?: SportRegistry.all.firstOrNull { it.providerSportCode.equals(fixture.sport, true) }
+    if (profileTarget != null) {
+        ModalBottomSheet(onDismissRequest = { profileTarget = null }) {
+            Column(Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("PARTICIPANT PROFILE", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                Text(profileTarget.orEmpty(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Profile biography, season statistics, achievements and history require a verified participant-data source.")
+                Text("Unavailable fields are intentionally left blank rather than generated.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (matchingSport != null) selectedSportId = matchingSport.id
-            homeTeam = fixture.homeTeam
-            awayTeam = fixture.awayTeam
-            latest = null
-            aiExplanation = null
-            aiStatus = ""
-            status = "Selected event from ${fixture.providerName}. Participant names were prefilled; model statistics are not inferred from fixture names."
         }
     }
-
-    val selectedSport = SportRegistry.requireById(selectedSportId)
-    val metrics = remember(history) { PredictionMetrics.from(history) }
 
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         item {
-            Text("Prediction lab", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(
-                "Choose a sport to see the statistical model currently available for it.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text("MATCH ANALYSIS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text("Compare the contenders.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+            Text("A structured preview backed by available sporting evidence.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        item {
-            Card(shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(
-        defaultElevation = 0.dp,
-        pressedElevation = 0.dp,
-        focusedElevation = 0.dp,
-        hoveredElevation = 0.dp,
-        draggedElevation = 0.dp,
-        disabledElevation = 0.dp
-    )) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("SPORT CATEGORY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Box {
-                        OutlinedButton(
-                            onClick = { sportMenuExpanded = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(selectedSport.displayName) }
-                        DropdownMenu(
-                            expanded = sportMenuExpanded,
-                            onDismissRequest = { sportMenuExpanded = false }
-                        ) {
-                            SportRegistry.all.forEach { sport ->
-                                DropdownMenuItem(
-                                    text = { Text(sport.displayName) },
-                                    onClick = {
-                                        selectedSportId = sport.id
-                                        sportMenuExpanded = false
-                                    }
-                                )
+        if (fixture == null) {
+            item {
+                Card(shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("No match selected", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Return to Match Centre and open a fixture's Match preview action.")
+                    }
+                }
+            }
+        } else {
+            item {
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(fixture.competition, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                TextButton(onClick = { profileTarget = fixture.homeTeam }) { Text(fixture.homeTeam, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }
+                                Text("HOME", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("VS", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                TextButton(onClick = { profileTarget = fixture.awayTeam }) { Text(fixture.awayTeam, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }
+                                Text("AWAY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                    }
-                    Text(
-                        "Model family: ${selectedSport.modelFamily.name.replace('_', ' ')}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-        if (selectedFixture != null) {
-            item {
-                Card(shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(
-        defaultElevation = 0.dp,
-        pressedElevation = 0.dp,
-        focusedElevation = 0.dp,
-        hoveredElevation = 0.dp,
-        draggedElevation = 0.dp,
-        disabledElevation = 0.dp
-    )) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("SELECTED PROVIDER EVENT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Text(selectedFixture.competition, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("${selectedFixture.homeTeam} vs ${selectedFixture.awayTeam}")
-                        Text(
-                            "Source: ${selectedFixture.providerName} · Retrieved " +
-                                java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
-                                    .format(java.util.Date(selectedFixture.retrievedAtEpochMs)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            "Fixture selection supplies event identity only. xG, ratings, lineups and sport statistics still require verified history or manual verified inputs.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        HorizontalDivider()
+                        Text("Source: " + fixture.providerName + " · " +
+                            java.text.SimpleDateFormat("EEE dd MMM · HH:mm", java.util.Locale.getDefault()).format(java.util.Date(fixture.startAtEpochMs)),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Fixture identity is verified by the feed. Scores, lineups and performance data are shown only when supplied by a source.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-        }
-        if (selectedSport.id == "football" || selectedSport.id == "uefa-champions-league") {
             item {
-                Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
-        defaultElevation = 0.dp,
-        pressedElevation = 0.dp,
-        focusedElevation = 0.dp,
-        hoveredElevation = 0.dp,
-        draggedElevation = 0.dp,
-        disabledElevation = 0.dp
-    )) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("FOOTBALL · POISSON xG BASELINE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            Text("Manual inputs", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        OutlinedTextField(
-                            value = homeTeam,
-                            onValueChange = { homeTeam = it },
-                            label = { Text("Home team") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = awayTeam,
-                            onValueChange = { awayTeam = it },
-                            label = { Text("Away team") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = homeXg,
-                                onValueChange = { homeXg = it },
-                                label = { Text("Home xG") },
-                                supportingText = { Text("0.0–8.0") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = awayXg,
-                                onValueChange = { awayXg = it },
-                                label = { Text("Away xG") },
-                                supportingText = { Text("0.0–8.0") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                Text("ANALYSIS WORKFLOW", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    AnalysisSectionCard("01", "Match overview", fixture.competition + " · " + fixture.status + " · " + fixture.providerName, "SOURCE FIXTURE")
+                    AnalysisSectionCard("02", "Recent form", "Requires verified recent results for both participants.", "DATA REQUIRED")
+                    AnalysisSectionCard("03", "Head-to-head", "Previous meetings are not inferred from team names.", "DATA REQUIRED")
+                    AnalysisSectionCard("04", "Season performance", "Standings, season totals and trend lines require a competition-season feed.", "DATA REQUIRED")
+                    AnalysisSectionCard("05", "Team & player analysis", "Squad, injuries, availability and player contributions require verified profiles.", "DATA REQUIRED")
+                    AnalysisSectionCard("06", "Statistical comparison", "Comparable metrics will be shown when both sides have source-backed observations.", "DATA REQUIRED")
+                    AnalysisSectionCard("07", "AI prediction", "A probability is produced only when a supported model has sufficient verified inputs.", if (record == null) "NOT RUN" else record!!.result.evidenceQuality.name)
+                    AnalysisSectionCard("08", "Prediction explanation", "Model factors, evidence coverage and uncertainty are reported with the result.", if (record == null) "PENDING" else "MODEL RESULT")
+                }
+            }
+            item {
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("EVIDENCE-BASED PREDICTION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text(if (isFootball) "Run the football model against alias-resolved verified history." else "The selected sport needs its sport-specific verified model inputs before a probability can be displayed.",
+                            style = MaterialTheme.typography.bodyMedium)
                         Button(
                             onClick = {
-                                try {
-                                    val cached = FootballHistoryCacheStore(context.applicationContext).latest()
-                                    val aliasJson = context.getSharedPreferences("history_gateway_settings", Context.MODE_PRIVATE)
-                                        .getString("aliases_json", "[]") ?: "[]"
-                                    val aliasMatcher = EntityAliasMatcher(EntityAliasJsonParser.parse(aliasJson))
-                                    val homeAlias = aliasMatcher.resolve(AliasEntityType.PARTICIPANT, cached?.providerId.orEmpty(), null, homeTeam.trim()) as? AliasResolution.Matched
-                                    val awayAlias = aliasMatcher.resolve(AliasEntityType.PARTICIPANT, cached?.providerId.orEmpty(), null, awayTeam.trim()) as? AliasResolution.Matched
-                                    val input = if (cached != null && homeAlias != null && awayAlias != null) {
+                                scope.launch {
+                                    running = true
+                                    status = "Checking licensed history and exact participant aliases…"
+                                    try {
+                                        require(isFootball) { "No verified model input pipeline is currently available for this fixture's sport." }
+                                        val cached = FootballHistoryCacheStore(context.applicationContext).latest()
+                                            ?: error("No licensed football history is cached. Import verified historical results in Settings.")
+                                        val aliases = context.getSharedPreferences("history_gateway_settings", Context.MODE_PRIVATE)
+                                            .getString("aliases_json", "[]") ?: "[]"
+                                        val matcher = EntityAliasMatcher(EntityAliasJsonParser.parse(aliases))
+                                        val home = matcher.resolve(AliasEntityType.PARTICIPANT, cached.providerId, null, fixture.homeTeam) as? AliasResolution.Matched
+                                            ?: error("Home participant has no exact verified alias.")
+                                        val away = matcher.resolve(AliasEntityType.PARTICIPANT, cached.providerId, null, fixture.awayTeam) as? AliasResolution.Matched
+                                            ?: error("Away participant has no exact verified alias.")
                                         val asOf = System.currentTimeMillis()
-                                        val dataset = FootballHistoryAggregator.aggregate(
-                                            cached.matches, cached.competitionId, cached.seasonId, asOf
-                                        )
-                                        FootballPredictionInputFactory.create(
-                                            homeTeamId = homeAlias.canonicalId,
-                                            awayTeamId = awayAlias.canonicalId,
-                                            homeTeamName = homeTeam.trim(),
-                                            awayTeamName = awayTeam.trim(),
-                                            dataset = dataset,
-                                            asOfEpochMs = asOf
+                                        val dataset = FootballHistoryAggregator.aggregate(cached.matches, cached.competitionId, cached.seasonId, asOf)
+                                        val input = FootballPredictionInputFactory.create(
+                                            homeTeamId = home.canonicalId, awayTeamId = away.canonicalId,
+                                            homeTeamName = fixture.homeTeam, awayTeamName = fixture.awayTeam,
+                                            dataset = dataset, asOfEpochMs = asOf
                                         ).predictionInput
-                                    } else {
-                                        PredictionInput(
-                                            homeTeam = homeTeam.trim(),
-                                            awayTeam = awayTeam.trim(),
-                                            homeExpectedGoals = homeXg.toDoubleOrNull()
-                                                ?: throw IllegalArgumentException("Enter valid manual xG values or sync verified history and aliases."),
-                                            awayExpectedGoals = awayXg.toDoubleOrNull()
-                                                ?: throw IllegalArgumentException("Enter valid manual xG values or sync verified history and aliases."),
-                                            homeMatchesUsed = 0,
-                                            awayMatchesUsed = 0,
-                                            dataAgeMinutes = 0
-                                        )
-                                    }
-                                    val result = PredictionEngine.predict(input)
-                                    val record = PredictionRecord.create(input, result)
-                                    historyStore.save(record)
-                                    latest = record
-                                    aiExplanation = null
-                                    aiStatus = ""
-                                    history = historyStore.recent(100)
-                                    status = if (input.homeMatchesUsed > 0 && input.awayMatchesUsed > 0) "Prediction generated from verified, alias-resolved historical results and saved locally." else "Manual xG scenario calculated and saved locally; evidence remains LIMITED."
-                                } catch (error: Exception) {
-                                    status = error.message ?: "Could not calculate this scenario."
+                                        val result = PredictionEngine.predict(input)
+                                        val saved = PredictionRecord.create(input, result)
+                                        historyStore.save(saved)
+                                        record = saved
+                                        status = "Prediction generated from alias-resolved licensed history."
+                                    } catch (e: Exception) {
+                                        record = null
+                                        status = e.message ?: "Prediction could not be generated."
+                                    } finally { running = false }
                                 }
                             },
+                            enabled = !running,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Generate & save football scenario") }
+                        ) { Text(if (running) "Analysing verified history…" else "Generate match prediction") }
                         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            "Sync licensed finished results in Settings and define exact participant/competition aliases to derive venue-adjusted xG automatically. If history is unavailable or names do not resolve, the manual inputs remain illustrative and LIMITED.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
-        } else if (selectedSport.availability == ModelAvailability.MODEL_PIPELINE_PENDING) {
-            item { SportModelPendingCard(selectedSport) }
-        } else {
-            item { SpecialistPredictionCard(selectedSport, selectedFixture) }
-        }
-        if (selectedSport.id != "virtual-sports") {
-        }
-
-        if (selectedSport.id == "football" || selectedSport.id == "uefa-champions-league") {
-            latest?.let { record ->
+            record?.let { saved ->
+                item {
+                    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("MODELLED OUTCOME PROBABILITIES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            ProbabilityRow(saved.input.homeTeam, saved.result.homeWinProbability)
+                            ProbabilityRow("Draw", saved.result.drawProbability)
+                            ProbabilityRow(saved.input.awayTeam, saved.result.awayWinProbability)
+                            Text("Evidence: " + saved.result.evidenceQuality.name + " · Model: " + saved.result.modelName,
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 item {
                     PredictionResultCard(
-                        result = record.result,
-                        homeTeam = record.input.homeTeam,
-                        awayTeam = record.input.awayTeam,
-                        aiExplanation = aiExplanation,
-                        aiStatus = aiStatus,
-                        explaining = explaining,
-                        onExplain = {
-                            scope.launch {
-                                explaining = true
-                                aiStatus = "Requesting a constrained model explanation…"
-                                try {
-                                    aiExplanation = requestPredictionExplanation(context, record)
-                                    aiStatus = "Explanation generated. The statistical probabilities were not changed."
-                                } catch (error: Exception) {
-                                    aiStatus = "AI explanation failed: " + (error.message ?: error.javaClass.simpleName)
-                                } finally {
-                                    explaining = false
-                                }
-                            }
-                        }
+                        result = saved.result, homeTeam = saved.input.homeTeam, awayTeam = saved.input.awayTeam,
+                        aiExplanation = null, aiStatus = "Probabilities are produced by the statistical engine; AI must not alter them.",
+                        explaining = false, onExplain = {}
                     )
-                }
-                item {
-                    MarketValueComparisonCard(
-                        outcomeNames = listOf(record.input.homeTeam, "Draw", record.input.awayTeam),
-                        modelProbabilities = listOf(
-                            record.result.homeWinProbability,
-                            record.result.drawProbability,
-                            record.result.awayWinProbability
-                        ),
-                        evidenceQuality = record.result.evidenceQuality
-                    )
-
-                    BookmakerComparisonCard(
-                        homeTeam = record.input.homeTeam,
-                        awayTeam = record.input.awayTeam,
-                        outcomeNames = listOf(record.input.homeTeam, "Draw", record.input.awayTeam),
-                        modelProbabilities = listOf(
-                            record.result.homeWinProbability,
-                            record.result.drawProbability,
-                            record.result.awayWinProbability
-                        )
-                    )
-                }
-            }
-            item {
-                Text(if (selectedSport.id == "uefa-champions-league") "UEFA Champions League / Football prediction history" else "Football prediction history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            if (history.isEmpty()) {
-                item {
-                    Text("Your saved football scenarios will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        history.take(8).forEach { record ->
-                            PredictionHistoryCard(
-                                record = record,
-                                onSettle = { outcome ->
-                                    historyStore.settle(record.id, outcome)
-                                    history = historyStore.recent(100)
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-            item {
-                Card(shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(
-        defaultElevation = 0.dp,
-        pressedElevation = 0.dp,
-        focusedElevation = 0.dp,
-        hoveredElevation = 0.dp,
-        draggedElevation = 0.dp,
-        disabledElevation = 0.dp
-    )) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("FOOTBALL TRACKING · LAST 100", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("Settled predictions: ${metrics.settledCount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (metrics.accuracy == null) "Accuracy: awaiting settled results"
-                            else "Accuracy: ${formatPercent(metrics.accuracy)}",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            if (metrics.brierScore == null) "Brier score: awaiting settled results"
-                            else "Multiclass Brier score: ${String.format(java.util.Locale.US, "%.3f", metrics.brierScore)} (lower is better)",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AnalysisSectionCard(number: String, title: String, detail: String, state: String) {
+    Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Text(number, Modifier.padding(horizontal = 9.dp, vertical = 7.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(state, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun ProbabilityRow(label: String, probability: Double) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(formatPercent(probability), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        }
+        LinearProgressIndicator(progress = { probability.toFloat() }, modifier = Modifier.fillMaxWidth())
     }
 }
 
