@@ -132,7 +132,7 @@ Local commands:
 ./gradlew :app:testDebugUnitTest
 ```
 
-GitHub Actions workflow: [Android CI](.github/workflows/android.yml). It builds the debug APK, runs unit tests, runs Compose navigation smoke tests on an API 35 emulator and uploads the APK as a workflow artifact. CI is configured to run for pull requests, pushes to `main` and manual dispatch. [Signed release workflow](.github/workflows/release.yml) is triggered by `v*` tags and requires Android signing secrets; see [release readiness](docs/RELEASE_READINESS.md).
+GitHub Actions workflow: [Android CI](.github/workflows/android.yml). It builds the debug APK, runs unit tests, runs Compose navigation and SQLite pagination instrumentation tests on API 30 and API 35 emulators and uploads the APK as a workflow artifact. CI is configured to run for pull requests, pushes to `main` and manual dispatch. [Signed release workflow](.github/workflows/release.yml) is triggered by `v*` tags and requires Android signing secrets; see [release readiness](docs/RELEASE_READINESS.md).
 
 ## Current engineering status and next work
 

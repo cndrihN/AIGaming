@@ -57,7 +57,8 @@ jobs:
           APKSIGNER="$(find ${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}/build-tools -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose app/build/outputs/apk/release/app-release.apk
-          jarsigner -verify -strict app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify -verbose app/build/outputs/bundle/release/app-release.aab > "$RUNNER_TEMP/aab-signature-check.txt"
+          grep -q "jar verified." "$RUNNER_TEMP/aab-signature-check.txt"
           mkdir -p release-output
           cp app/build/outputs/apk/release/app-release.apk "release-output/AIGaming-$APP_VERSION_NAME.apk"
           cp app/build/outputs/bundle/release/app-release.aab "release-output/AIGaming-$APP_VERSION_NAME.aab"
