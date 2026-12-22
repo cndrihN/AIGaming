@@ -2,7 +2,7 @@ package com.cndrih.aigaming.domain
 
 enum class SportModelFamily { TEAM_SCORE, PLAYER_RATING, FIGHTER_OUTCOME, RACING, TOURNAMENT, CRICKET, ESPORTS, ENVIRONMENTAL }
 enum class SportCategoryType { SPORT, COMPETITION }
-enum class ModelAvailability { FOOTBALL_BASELINE, BASKETBALL_BASELINE, BASEBALL_BASELINE, AMERICAN_FOOTBALL_BASELINE, RUGBY_UNION_BASELINE, ELO_HEAD_TO_HEAD_BASELINE, MODEL_PIPELINE_PENDING }
+enum class ModelAvailability { FOOTBALL_BASELINE, BASKETBALL_BASELINE, BASEBALL_BASELINE, AMERICAN_FOOTBALL_BASELINE, RUGBY_UNION_BASELINE, AUSTRALIAN_RULES_BASELINE, CRICKET_FORMAT_BASELINES, HOCKEY_BASELINE, ELO_HEAD_TO_HEAD_BASELINE, MODEL_PIPELINE_PENDING }
 
 data class SportDefinition(
     val id: String,
@@ -19,12 +19,12 @@ data class SportDefinition(
 object SportRegistry {
     val all: List<SportDefinition> = listOf(
         sport("american-football", "American Football", SportModelFamily.TEAM_SCORE, "Drive efficiency, EPA, pace, turnovers and team strength", "Moneyline", "Spread", "Total points", availability = ModelAvailability.AMERICAN_FOOTBALL_BASELINE),
-        sport("australian-rules", "Australian Rules", SportModelFamily.TEAM_SCORE, "Scoring-shot rates, territory, possession and team strength", "Match winner", "Handicap", "Total points"),
+        sport("australian-rules", "Australian Rules", SportModelFamily.TEAM_SCORE, "Scoring shots, goals/behinds, territory, possession and clearances", "Match winner", "Handicap", "Total points", availability = ModelAvailability.AUSTRALIAN_RULES_BASELINE),
         sport("bandy", "Bandy", SportModelFamily.TEAM_SCORE, "Goal rates, venue effects, form and special teams", "Match winner", "Handicap", "Total goals"),
         sport("baseball", "Baseball", SportModelFamily.TEAM_SCORE, "Starting pitcher, bullpen, park factors, lineup and run environment", "Moneyline", "Run line", "Total runs", availability = ModelAvailability.BASEBALL_BASELINE),
         sport("basketball", "Basketball", SportModelFamily.TEAM_SCORE, "Possessions, offensive/defensive rating, pace and player availability", "Moneyline", "Spread", "Total points", availability = ModelAvailability.BASKETBALL_BASELINE),
         sport("boxing", "Boxing", SportModelFamily.FIGHTER_OUTCOME, "Opponent-adjusted fighter ratings, reach, age, activity and style matchup", "Fight winner", "Method of victory", "Rounds"),
-        sport("cricket", "Cricket", SportModelFamily.CRICKET, "Format-specific batting, bowling, venue, toss and innings state", "Match winner", "Top batter", "Top bowler"),
+        sport("cricket", "Cricket", SportModelFamily.CRICKET, "Separate Test, ODI and T20 innings models with wickets, toss and conditions", "Match winner", "Top batter", "Top bowler", availability = ModelAvailability.CRICKET_FORMAT_BASELINES),
         sport("cycling", "Cycling", SportModelFamily.RACING, "Rider strength, team support, route profile, weather and stage type", "Stage winner", "Podium", "Head-to-head"),
         sport("darts", "Darts", SportModelFamily.PLAYER_RATING, "Leg/set scoring averages, checkout rates and opponent-adjusted ratings", "Match winner", "Handicap", "180s", availability = ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE),
         sport("esports", "Esports", SportModelFamily.ESPORTS, "Game-specific ratings, map pool, patch, roster and match format", "Match winner", "Map winner", "Map handicap"),
@@ -36,7 +36,7 @@ object SportRegistry {
         sport("golf", "Golf", SportModelFamily.TOURNAMENT, "Stroke-gained skill, course fit, field strength and round conditions", "Tournament winner", "Top 5/10/20", "Head-to-head"),
         sport("greyhounds", "Greyhounds", SportModelFamily.RACING, "Trap, split times, track-distance form, grade and interference risk", "Race winner", "Forecast", "Place"),
         sport("handball", "Handball", SportModelFamily.TEAM_SCORE, "Attack/defence efficiency, goalkeeper performance, pace and suspensions", "Match winner", "Handicap", "Total goals"),
-        sport("hockey", "Hockey", SportModelFamily.TEAM_SCORE, "Shot quality, special teams, goalie form and venue-adjusted scoring", "Match winner", "Handicap", "Total goals"),
+        sport("hockey", "Hockey", SportModelFamily.TEAM_SCORE, "Shots, penalty corners, special teams, goalie saves and venue-adjusted scoring", "Match winner", "Handicap", "Total goals", availability = ModelAvailability.HOCKEY_BASELINE),
         sport("horse-racing", "Horse Racing", SportModelFamily.RACING, "Speed figures, class, pace, draw, going, distance and trainer/jockey form", "Race winner", "Place", "Forecast"),
         sport("ice-hockey", "Ice Hockey", SportModelFamily.TEAM_SCORE, "Expected goals, shot quality, goalie strength, special teams and rest", "Moneyline", "Puck line", "Total goals"),
         sport("lacrosse", "Lacrosse", SportModelFamily.TEAM_SCORE, "Possession efficiency, faceoffs, shot quality and goalie performance", "Match winner", "Handicap", "Total goals"),

@@ -51,6 +51,18 @@ object SportPredictionRouter {
         }
         return BaseballPredictionEngine.predict(input, totalRunsLine)
     }
+    fun predictAustralianRules(sportId: String, input: AustralianRulesPredictionInput, totalPointsLine: Double? = null): AustralianRulesPredictionResult {
+        require(sportId == "australian-rules" && SportRegistry.requireById(sportId).availability == ModelAvailability.AUSTRALIAN_RULES_BASELINE)
+        return AustralianRulesPredictionEngine.predict(input, totalPointsLine)
+    }
+    fun predictCricket(sportId: String, input: CricketPredictionInput): CricketPredictionResult {
+        require(sportId == "cricket" && SportRegistry.requireById(sportId).availability == ModelAvailability.CRICKET_FORMAT_BASELINES)
+        return CricketPredictionEngine.predict(input)
+    }
+    fun predictHockey(sportId: String, input: HockeyPredictionInput, totalGoalsLine: Double? = null): HockeyPredictionResult {
+        require(sportId == "hockey" && SportRegistry.requireById(sportId).availability == ModelAvailability.HOCKEY_BASELINE)
+        return HockeyPredictionEngine.predict(input, totalGoalsLine)
+    }
     fun predictAmericanFootball(
         sportId: String,
         input: AmericanFootballPredictionInput,
