@@ -1,9 +1,11 @@
 package com.cndrih.aigaming
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertExists
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,30 +16,40 @@ class MainActivityComposeSmokeTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun appLaunchesWithPrimaryNavigation() {
-        composeRule.onNodeWithText("AIGAMING").assertExists()
+    fun appLaunchesWithFivePrimaryDestinations() {
+        composeRule.onNodeWithText("AIGaming").assertExists()
         composeRule.onNodeWithText("Home").assertExists()
-        composeRule.onNodeWithText("Racing").assertExists()
-        composeRule.onNodeWithText("Insights").assertExists()
+        composeRule.onNodeWithText("Sports").assertExists()
+        composeRule.onNodeWithText("Predictions").assertExists()
+        composeRule.onNodeWithText("Strategies").assertExists()
+        composeRule.onNodeWithText("Statistics").assertExists()
     }
 
     @Test
-    fun insightsNavigationRendersStrategyHub() {
-        composeRule.onNodeWithText("Insights").performClick()
-        composeRule.onNodeWithText("Performance centre").assertExists()
-        composeRule.onNodeWithText("Strategy notes").assertExists()
+    fun sportsCatalogueDisplaysAllSupportedCategories() {
+        composeRule.onNodeWithText("Sports").performClick()
+        composeRule.onNodeWithText("36 supported sports and competitions").assertExists()
     }
 
     @Test
-    fun racingNavigationRendersNextToJump() {
-        composeRule.onNodeWithText("Racing").performClick()
-        composeRule.onNodeWithText("NEXT TO JUMP").assertExists()
+    fun strategiesScreenShowsResponsibleEducationalGuidance() {
+        composeRule.onNodeWithText("Strategies").performClick()
+        composeRule.onNodeWithText("Recommended Strategies").assertExists()
+        composeRule.onNodeWithText("Responsible Betting").assertExists()
+        composeRule.onNodeWithText("Never chase losses", substring = true).assertExists()
     }
 
     @Test
-    fun statisticalLabToggleRendersPredictionWorkspace() {
-        composeRule.onNodeWithText("Open Statistical Prediction Lab  ›").performClick()
-        composeRule.onNodeWithText("AIGAMING").assertExists()
-        composeRule.onNodeWithText("Predict").assertExists()
+    fun statisticsScreenUsesRecordedPredictionHistory() {
+        composeRule.onNodeWithText("Statistics").performClick()
+        composeRule.onNodeWithText("Prediction accuracy").assertExists()
+        composeRule.onNodeWithText("No sport-level model history yet").assertExists()
+    }
+
+    @Test
+    fun settingsAreReachableFromToolbar() {
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        composeRule.onNodeWithText("Appearance").assertExists()
+        composeRule.onNodeWithText("Data Preferences").assertExists()
     }
 }
