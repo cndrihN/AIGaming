@@ -10,6 +10,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
 import java.net.URLDecoder
+import java.util.Base64
 import java.nio.charset.StandardCharsets
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -155,28 +156,52 @@ class PublicWebSearchClient(
     }
 
     private fun normalizeResultUrl(value: String): String? {
-        val decoded = runCatching { URLDecoder.decode(value.trim(), StandardCharsets.UTF_8.name()) }
+        val decodedInput = runCatching { URLDecoder.decode(value.trim(), StandardCharsets.UTF_8.name()) }
             .getOrDefault(value.trim())
-        val url = decoded.toHttpUrlOrNull() ?: return null
+        val url = decodedInput.toHttpUrlOrNull() ?: return null
         if (url.scheme != "https") return null
         val host = url.host.lowercase(Locale.ROOT)
+
+        val destinationUrl = if (host.endsWith("bing.com") || host.endsWith("microsoft.com")) {
+            val encoded = url.queryParameter("u") ?: url.queryParameter("url") ?: return null
+            val destination = if (encoded.startsWith("a1")) {
+                val base64 = encoded.drop(2).let { value ->
+                    value + "=".repeat((4 - value.length % 4) % 4)
+                }
+                runCatching {
+                    String(Base64.getUrlDecoder().decode(base64), StandardCharsets.UTF_8)
+                }.getOrNull() ?: return null
+            } else {
+                runCatching { URLDecoder.decode(encoded, StandardCharsets.UTF_8.name()) }
+                    .getOrDefault(encoded)
+            }
+            destination.toHttpUrlOrNull() ?: return null
+        } else {
+            url
+        }
+        if (destinationUrl.scheme != "https") return null
+        val destinationHost = destinationUrl.host.lowercase(Locale.ROOT)
+        if (isPrivateOrLocalHost(destinationHost)) return null
+        if (destinationHost.endsWith("bing.com") || destinationHost.endsWith("microsoft.com")) return null
+        return destinationUrl.toString()
+    }
+
+    private fun isPrivateOrLocalHost(host: String): Boolean {
         if (host == "localhost" || host.endsWith(".localhost") ||
             host.startsWith("127.") || host.startsWith("10.") ||
             host.startsWith("192.168.") || host == "0.0.0.0" ||
             host.startsWith("169.254.") ||
-            (host.startsWith("172.") && (host.substringAfter("172.").substringBefore('.').toIntOrNull()?.let { it in 16..31 } == true))
-        ) return null
-        // Bing occasionally wraps destination URLs in its own click-through endpoint.
-        val destination = url.queryParameter("u")
-        if (host.endsWith("bing.com") && !destination.isNullOrBlank()) {
-            val unwrapped = runCatching { URLDecoder.decode(destination, StandardCharsets.UTF_8.name()) }
-                .getOrDefault(destination)
-            val target = unwrapped.toHttpUrlOrNull() ?: return null
-            if (target.scheme != "https") return null
-            return target.toString()
+            (host.startsWith("172.") &&
+                (host.substringAfter("172.").substringBefore('.').toIntOrNull()?.let { it in 16..31 } == true))
+        ) return true
+        // Reject IPv6 loopback, unspecified, unique-local and link-local destinations.
+        if (host.contains(':')) {
+            val normalized = host.lowercase(Locale.ROOT)
+            return normalized == "::" || normalized == "::1" ||
+                normalized.startsWith("fc") || normalized.startsWith("fd") ||
+                normalized.startsWith("fe80")
         }
-        if (host.endsWith("bing.com") || host.endsWith("microsoft.com")) return null
-        return url.toString()
+        return false
     }
 
     private fun parsePublishedAt(value: String): Long? =
