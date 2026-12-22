@@ -1,17 +1,37 @@
-# Prediction engine v1
+# Prediction engine baselines
 
-AIGaming currently implements an independent Poisson scoring baseline. It accepts expected-goal estimates for the home and away sides and calculates a score probability grid. From that grid it derives home/draw/away probabilities, over 2.5 goals, both-teams-to-score and the three most likely exact scorelines.
+AIGaming currently has two transparent statistical domain baselines. Both are deterministic calculations over explicitly supplied inputs. Neither is a claim of production-calibrated accuracy.
 
-## Important input contract
-Expected goals are inputs, not data gathered or verified by this engine. The engine does not infer xG from standings, recent form, lineups, injuries, venue, weather or bookmaker prices. Until those provider pipelines are built and validated, the app calls this an illustrative xG scenario and assigns LIMITED evidence quality to manually entered inputs.
+## Football: Poisson xG
 
-## Statistical assumptions
-The baseline assumes independent Poisson goal counts with constant expected-goal rates for both teams. The 20+ goals bucket captures the tiny remaining tail probability. This is a simple reference model, not a fully calibrated match forecasting model. Correlated scoring, red cards, match state, team-strength uncertainty and league-specific effects are not modelled.
+The football engine accepts home and away expected-goal estimates and calculates a score probability grid. It derives home/draw/away probabilities, over 2.5 goals, both-teams-to-score and the three most likely exact scorelines.
 
-## Evidence quality vs outcome probability
-- Outcome probability describes the model's calculated likelihood.
-- Evidence quality describes the quantity and freshness of the supplied sample metadata.
-- Neither label guarantees predictive accuracy or future performance.
+The venue-adjusted football history pipeline can aggregate completed results from one competition and season, shrink team venue scoring rates toward league baselines, and create xG inputs. Provider ingestion, persistent historical-result storage, aliases, fixture workflow, recency weighting and calibration are not yet connected.
 
-## Evaluation
-Every generated scenario can be stored locally with its inputs and timestamp. Users can mark the final result as home win, draw or away win. The performance summary uses settled records only and reports sample count, accuracy and a multiclass Brier score. The database is local to the device; no results are uploaded.
+The Poisson model assumes independent goal counts with constant expected-goal rates. It does not account for correlated scoring, red cards, match state, lineups, injury reports or team-strength uncertainty in the score distribution.
+
+## Player versus player: uncertainty-adjusted Elo
+
+The generic head-to-head Elo baseline is currently routed only to Tennis, Table Tennis, Darts and Snooker. It accepts two participant names, rating snapshots, rating deviations, rated-match sample counts, data age and an optional context adjustment for participant A.
+
+The predicted participant-A win probability is:
+
+`P(A) = 1 / (1 + 10^(-d / s))`
+
+where `d = ratingA + contextAdvantage - ratingB` and `s = sqrt(ratingScale^2 + deviationA^2 + deviationB^2)`. The participant-B probability is the complement.
+
+The rating updater uses the conventional Elo expected score and a configurable K-factor. A settled win, loss or draw changes the two ratings by equal and opposite amounts.
+
+This is a generic two-outcome baseline. It does not yet include sport-specific surface, serve/return, point, leg, frame, set, match-format, fatigue, event conditions or player-form features. The app's manual Elo scenario is not yet stored in prediction history. Ratings entered by the user are not independently verified.
+
+## Explicit support boundaries
+
+- Only a model marked with an implemented baseline in `SportRegistry` can be called through `SportPredictionRouter`.
+- Unsupported categories do not get fallback probabilities from an unrelated sport model.
+- UEFA Champions League is a football competition category; it is not routed as an independent sport.
+- Probability describes a model output. Evidence quality describes supplied sample size, rating uncertainty and freshness. Neither guarantees predictive accuracy.
+- OpenAI-compatible models may explain calculated evidence, but they cannot fabricate data or change statistical probabilities.
+
+## Evaluation requirements
+
+Before a model can be considered production-ready, each sport needs reliable source data, sport-specific event and market settlement, time-ordered walk-forward backtests, calibration curves, Brier score/log loss, sufficient sample-size reporting, model-version tracking and comparison against an appropriate market baseline. Training and evaluation periods must remain separate.
