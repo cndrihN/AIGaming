@@ -42,11 +42,12 @@ class SportRegistryTest {
                 it.availability == ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE
             }.map { it.id })
         assertEquals(ModelAvailability.AMERICAN_FOOTBALL_BASELINE, SportRegistry.requireById("american-football").availability)
+        assertEquals(ModelAvailability.AUSTRALIAN_RULES_BASELINE, SportRegistry.requireById("australian-rules").availability)
         assertEquals(ModelAvailability.BASEBALL_BASELINE, SportRegistry.requireById("baseball").availability)
         assertEquals(ModelAvailability.BASKETBALL_BASELINE,
             SportRegistry.requireById("basketball").availability)
         assertTrue(SportRegistry.all.filter {
-            it.id !in setOf("football", "american-football", "baseball", "basketball", "darts", "snooker", "table-tennis", "tennis")
+            it.id !in setOf("football", "american-football", "australian-rules", "baseball", "basketball", "darts", "snooker", "table-tennis", "tennis")
         }.all { it.availability == ModelAvailability.MODEL_PIPELINE_PENDING })
     }
 
