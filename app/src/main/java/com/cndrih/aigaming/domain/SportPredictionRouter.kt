@@ -51,6 +51,13 @@ object SportPredictionRouter {
         }
         return BaseballPredictionEngine.predict(input, totalRunsLine)
     }
+    fun predictAustralianRules(sportId:String,input:AustralianRulesPredictionInput,totalPointsLine:Double?=null):AustralianRulesPredictionResult {
+        val sport=SportRegistry.requireById(sportId)
+        require(sport.categoryType==SportCategoryType.SPORT&&sport.id=="australian-rules") { "${sport.displayName} is not the Australian Rules model route." }
+        require(sport.availability==ModelAvailability.AUSTRALIAN_RULES_BASELINE) { "Australian Rules baseline is not enabled." }
+        return AustralianRulesPredictionEngine.predict(input,totalPointsLine)
+    }
+
     fun predictAmericanFootball(
         sportId: String,
         input: AmericanFootballPredictionInput,
