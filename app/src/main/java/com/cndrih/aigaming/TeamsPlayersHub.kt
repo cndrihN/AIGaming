@@ -47,7 +47,7 @@ fun TeamsPlayersHub(sport: String) {
         }
         scope.launch {
             loading = true
-            status = "AI is searching current web pages, news and profile images in the background…"
+            status = "AI is searching current public pages and news, then checking each result against its source…"
             report = null
             try {
                 val aiStore = AiProviderProfileStore(context.applicationContext).also { it.ensureLegacyProfile() }
