@@ -2,7 +2,7 @@ package com.cndrih.aigaming.domain
 
 enum class SportModelFamily { TEAM_SCORE, PLAYER_RATING, FIGHTER_OUTCOME, RACING, TOURNAMENT, CRICKET, ESPORTS, ENVIRONMENTAL }
 enum class SportCategoryType { SPORT, COMPETITION }
-enum class ModelAvailability { FOOTBALL_BASELINE, MODEL_PIPELINE_PENDING }
+enum class ModelAvailability { FOOTBALL_BASELINE, ELO_HEAD_TO_HEAD_BASELINE, MODEL_PIPELINE_PENDING }
 
 data class SportDefinition(
     val id: String,
@@ -26,7 +26,7 @@ object SportRegistry {
         sport("boxing", "Boxing", SportModelFamily.FIGHTER_OUTCOME, "Opponent-adjusted fighter ratings, reach, age, activity and style matchup", "Fight winner", "Method of victory", "Rounds"),
         sport("cricket", "Cricket", SportModelFamily.CRICKET, "Format-specific batting, bowling, venue, toss and innings state", "Match winner", "Top batter", "Top bowler"),
         sport("cycling", "Cycling", SportModelFamily.RACING, "Rider strength, team support, route profile, weather and stage type", "Stage winner", "Podium", "Head-to-head"),
-        sport("darts", "Darts", SportModelFamily.PLAYER_RATING, "Leg/set scoring averages, checkout rates and opponent-adjusted ratings", "Match winner", "Handicap", "180s"),
+        sport("darts", "Darts", SportModelFamily.PLAYER_RATING, "Leg/set scoring averages, checkout rates and opponent-adjusted ratings", "Match winner", "Handicap", "180s", availability = ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE),
         sport("esports", "Esports", SportModelFamily.ESPORTS, "Game-specific ratings, map pool, patch, roster and match format", "Match winner", "Map winner", "Map handicap"),
         sport("floorball", "Floorball", SportModelFamily.TEAM_SCORE, "Venue-adjusted scoring, shot quality, special teams and team form", "Match winner", "Handicap", "Total goals"),
         sport("football", "Football", SportModelFamily.TEAM_SCORE, "Competition-adjusted team strengths, expected goals and scoreline probabilities", "1X2", "Both teams to score", "Goal totals", availability = ModelAvailability.FOOTBALL_BASELINE),
@@ -44,10 +44,10 @@ object SportRegistry {
         sport("motor-sports", "Motor Sports", SportModelFamily.RACING, "Qualifying, pace, circuit fit, reliability, team and race conditions", "Race winner", "Podium", "Head-to-head"),
         sport("rugby-union", "Rugby Union", SportModelFamily.TEAM_SCORE, "Set-piece, territory, possession, discipline and scoring efficiency", "Match winner", "Handicap", "Total points"),
         sport("sailing", "Sailing", SportModelFamily.ENVIRONMENTAL, "Crew/boat ratings, wind, current, course, fleet and race conditions", "Race winner", "Podium", "Head-to-head"),
-        sport("snooker", "Snooker", SportModelFamily.PLAYER_RATING, "Frame-level scoring, break-building, safety and opponent-adjusted ratings", "Match winner", "Frame handicap", "Total frames"),
+        sport("snooker", "Snooker", SportModelFamily.PLAYER_RATING, "Frame-level scoring, break-building, safety and opponent-adjusted ratings", "Match winner", "Frame handicap", "Total frames", availability = ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE),
         sport("speedway", "Speedway", SportModelFamily.RACING, "Rider form, gate position, track condition, heat draw and team strength", "Race winner", "Meeting winner", "Head-to-head"),
-        sport("table-tennis", "Table Tennis", SportModelFamily.PLAYER_RATING, "Point-level ratings, serve/receive, form, format and matchup", "Match winner", "Game handicap", "Total games"),
-        sport("tennis", "Tennis", SportModelFamily.PLAYER_RATING, "Surface-adjusted Elo, serve/return points, fatigue and matchup", "Match winner", "Set handicap", "Total games"),
+        sport("table-tennis", "Table Tennis", SportModelFamily.PLAYER_RATING, "Point-level ratings, serve/receive, form, format and matchup", "Match winner", "Game handicap", "Total games", availability = ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE),
+        sport("tennis", "Tennis", SportModelFamily.PLAYER_RATING, "Surface-adjusted Elo, serve/return points, fatigue and matchup", "Match winner", "Set handicap", "Total games", availability = ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE),
         sport("trotting", "Trotting", SportModelFamily.RACING, "Start method, gait reliability, form, track, distance and driver", "Race winner", "Place", "Forecast"),
         SportDefinition("uefa-champions-league", "UEFA Champions League", SportCategoryType.COMPETITION, SportModelFamily.TEAM_SCORE, "Football model with competition-stage, draw and squad-context features", listOf("1X2", "Qualification", "Goal totals"), "football"),
         sport("virtual-sports", "Virtual Sports", SportModelFamily.ESPORTS, "Vendor/game-specific event rules, verified outcome history and simulation version", "Event winner", "Outcome market", "Totals"),
