@@ -204,10 +204,10 @@ fun MaterialAIGamingApp() {
         scope.launch {
             isRefreshing = true
             refreshIsError = false
-            refreshMessage = "Searching public sports sources and checking their fixture details…"
+            refreshMessage = "Loading live fixtures from public sports scoreboards…"
             try {
                 val result = sportsPipeline.refresh(sportIds.distinct().take(5))
-                preferences.edit().putLong("last_ai_sports_refresh", result.retrievedAtEpochMs).apply()
+                preferences.edit().putLong("last_public_sports_refresh", result.retrievedAtEpochMs).apply()
                 loadLocalFromStore()
                 refreshIsError = result.fixturesSaved == 0
                 refreshMessage = buildString {
@@ -232,7 +232,7 @@ fun MaterialAIGamingApp() {
     LaunchedEffect(Unit) {
         preferences.edit().putString("theme_mode", themeMode).apply()
         loadLocalFromStore()
-        val lastRefresh = preferences.getLong("last_ai_sports_refresh", 0L)
+        val lastRefresh = preferences.getLong("last_public_sports_refresh", 0L)
         val refreshDue = lastRefresh == 0L ||
             System.currentTimeMillis() - lastRefresh >= 6L * 60L * 60L * 1000L
         if (refreshDue && sportsPipeline.isConfigured()) {
@@ -566,7 +566,7 @@ private fun RefreshStatusCard(
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    if (isError) "Data retrieval needs attention" else "AI sports data",
+                    if (isError) "Data retrieval needs attention" else "Live sports data",
                     fontWeight = FontWeight.SemiBold,
                     color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
