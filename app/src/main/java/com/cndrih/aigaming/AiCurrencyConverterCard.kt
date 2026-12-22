@@ -47,8 +47,13 @@ fun AiCurrencyConverterCard() {
             status = "No researched rate is available. Search for the latest rate first."
             return
         }
-        result = amountValue * current.targetPerUnit
-        status = "Calculated locally using the AI-researched reference rate. No currency-conversion API is used."
+        try {
+            result = AiCurrencyMath.convert(amountValue, current.targetPerUnit)
+            status = "Calculated locally using the AI-researched reference rate. No currency-conversion API is used."
+        } catch (error: Exception) {
+            result = null
+            status = error.message ?: "Conversion amount is outside the supported numeric range."
+        }
     }
 
     LaunchedEffect(quote, amount) {
