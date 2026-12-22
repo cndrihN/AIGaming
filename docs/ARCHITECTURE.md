@@ -1,22 +1,51 @@
 # Architecture
 
+## Product architecture
+AIGaming is a native Android sports intelligence application. The Android client owns presentation, local history, provider configuration and user privacy. Licensed data providers supply sports facts. Statistical domain models calculate probabilities. OpenAI-compatible models explain supplied evidence; they do not invent data or override statistical probabilities.
+
 ## Layers
-- **Compose presentation:** dashboard, fixture details, predictions, insights and settings.
-- **Domain:** sport, competition, fixture, bookmaker quote, market probability and prediction records.
-- **Data:** repository interfaces, cache, provider adapters and source metadata.
-- **AI integration:** OpenAI-compatible chat-completions client; AI output is an explanation/feature, not the sole source of probabilities.
-- **Security:** Android Keystore-backed encryption for API credentials; no secrets in logs, analytics or source control.
+- **Presentation:** Jetpack Compose + Material 3 screens for dashboard, fixture details, prediction lab, insights and settings; dark/light themes and green accent.
+- **Domain:** normalized sports entities, venue-aware football strengths, xG estimates, sport-specific models, market probabilities, evidence quality and prediction records.
+- **Data:** provider profiles, HTTPS clients/adapters, SQLite cache/history, timestamped odds and source provenance.
+- **AI integration:** configurable OpenAI-compatible Chat Completions endpoints, model IDs and credential profiles. AI output is an explanation layer, not the source of truth for probabilities.
+- **Security:** Android Keystore-backed encryption for credentials; redact authorization headers and never commit keys.
+- **Quality:** deterministic unit tests, adapter contract tests, UI/instrumentation tests, historical walk-forward backtests and release signing.
 
 ## Prediction pipeline
-1. Ingest permitted fixture, team, form, injury and odds data.
-2. Validate identity, timestamps, coverage and source provenance.
-3. Normalize bookmaker odds and remove overround before comparing implied probabilities.
-4. Generate a statistical baseline from available historical features.
-5. Optionally ask a configured model to explain factors or produce a structured assessment constrained by supplied evidence.
-6. Calibrate probabilities against held-out historical results and expose uncertainty.
-7. Store a timestamped snapshot and evaluate it when the event settles.
+1. **Ingest:** fetch fixtures, completed results, competition baselines, odds and (where licensed) lineups, injuries and player statistics.
+2. **Normalize:** map provider-specific schemas to canonical IDs, competition/season identifiers, UTC timestamps, event status and units.
+3. **Validate:** reject duplicate IDs, impossible scores, invalid odds, stale snapshots and mismatched competitions; retain source, retrieval time and original event IDs.
+4. **Build features:** compute venue-specific attack/defence rates, recency-weighted form and player availability only when the source supports those fields.
+5. **Estimate xG:** use competition home/away scoring baselines and shrinkage-adjusted team strengths. Current FootballStrengthEstimator is a transparent baseline, not a trained or calibrated model.
+6. **Calculate probabilities:** feed xG into the Poisson scoreline engine. Add separate models for other sports rather than reusing football assumptions.
+7. **Benchmark:** remove bookmaker overround before comparing market probabilities. Never treat odds as independent evidence if the model already consumes the same market data.
+8. **Explain:** send only relevant, non-secret, source-labelled evidence and already-calculated probabilities to the configured AI model. Constrain it to explain, not fabricate or alter results.
+9. **Record:** persist a timestamped immutable prediction snapshot with model version, feature window, provider provenance and eventual settled outcome.
+10. **Evaluate:** use time-ordered walk-forward backtesting, calibration, Brier score, log loss and market baselines. Keep training and evaluation periods separate.
+
+## AI provider contract
+- Support OpenAI-compatible /chat/completions endpoints with configurable base URL, model ID, API key, authorization header and prefix.
+- Support multiple named profiles, independent encrypted credential slots, connection tests, selection and safe removal.
+- Never log credentials, authorization headers or unredacted request bodies.
+- Treat model output as untrusted text; do not execute returned content.
+- A provider timeout or malformed response must not change statistical probabilities or corrupt prediction history.
+
+## Sports data contract
+- Prefer official/licensed APIs and feeds with permission for automated use.
+- Provider-specific adapters must map real schemas to canonical models; the normalized demo contract is not a claim of universal API compatibility.
+- Preserve provider attribution, IDs, rate limits, source timestamps, retrieval timestamps and coverage limitations.
+- Do not bypass bookmaker authentication, bot protections, geographic restrictions or terms. No automated wager placement.
+
+## Release quality gates
+- Min SDK 30; requested target SDK 37. Compile SDK remains pinned to the latest SDK package available to CI until API 37 is available from the Android SDK repository.
+- Debug build and all unit tests must pass on every PR.
+- Add integration/UI tests for persistence, encrypted credentials, provider failures, offline/stale states, refresh and theme behavior.
+- Run dependency/security checks; verify no API keys or signing secrets in repository history.
+- Produce and install-test a signed release APK and AAB before public release.
+- Keep main protected from unreviewed feature work.
 
 ## Non-goals
+- No guaranteed-win claims or promises of profit.
 - No automated bet placement, bankroll execution or bookmaker account access.
 - No bypassing access restrictions or scraping behind login.
-- No guaranteed-win claims.
+- No fabricated fixtures, odds, injuries, lineups or historical results.
