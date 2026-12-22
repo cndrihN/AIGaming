@@ -21,6 +21,7 @@ A native Android multi-sport research and prediction companion covering the comp
 - Local fixture/odds cache and prediction history.
 - Ordered 36-category SportRegistry with sport-specific model-family routing, market metadata and explicit implementation readiness. UEFA Champions League is a football competition filter.
 - Poisson football scoreline baseline for 1X2, totals, BTTS and likely scorelines.
+- Uncertainty-adjusted Elo head-to-head baseline and zero-sum Elo rating updater, routed to tennis, table tennis, darts and snooker.
 - HistoricalFootballMatch, FootballHistoryAggregator, FootballStrengthEstimator and FootballPredictionInputFactory: a pure, tested domain pipeline from completed results to venue-specific xG and Poisson input.
 - OpenAI-compatible Chat Completions client and encrypted API-key storage.
 - Settled-outcome accuracy and Brier score reporting.
@@ -33,7 +34,7 @@ Historical results ingestion from providers, persistence, team alias mapping, fi
 3. Fixture selection workflow that syncs relevant history and automatically generates xG from the tested domain pipeline.
 4. Walk-forward backtesting, calibration, log loss and bookmaker-implied benchmarks.
 5. Provider-specific licensed adapters for fixtures, results, odds, lineups and injuries.
-6. Implement independently validated sport-specific models for all registry categories. The current registry describes model families and feature approaches; only the football statistical baseline is implemented today.
+6. Implement independently validated sport-specific models for all registry categories. The current registry describes model families and feature approaches; football and a generic two-outcome Elo baseline (for tennis, table tennis, darts and snooker) are implemented as domain baselines. Neither means provider data, sport-specific features or production calibration are complete.
 7. Odds movement, cross-bookmaker comparison and market-value analysis.
 8. Multiple named AI provider profiles, selection, connection testing and failover.
 9. Live match centre, event updates and user-configurable notifications.
