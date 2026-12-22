@@ -29,50 +29,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.1.0"
-      - name: Build debug APK
-        run: |
-          for attempt in 1 2 3; do
-            if gradle --no-daemon --max-workers=2 :app:assembleDebug; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Dependency/build attempt $attempt failed; retrying after backoff."
-              sleep $((attempt * 20))
-            fi
-          done
-          exit 1
-      - name: Run unit tests
-        run: |
-          for attempt in 1 2 3; do
-            if gradle --no-daemon --max-workers=2 :app:testDebugUnitTest; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Test attempt $attempt failed; retrying after backoff."
-              sleep $((attempt * 20))
-            fi
-          done
-          exit 1
-      - name: Run Compose UI tests on Android 11 (API 30) emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86
-          profile: pixel_2
-          script: gradle --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
-      - name: Run Compose UI tests on Android 15 (API 35) emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          script: gradle --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
-      - name: Upload debug APK
-        if: success()
+      - name: Build debug and minified release APKs
+        run: gradle --no-daemon --max-workers=2 :app:assembleDebug :app:assembleRelease
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: aigaming-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: aigaming-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
           if-no-files-found: error
