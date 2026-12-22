@@ -378,6 +378,7 @@ fun MaterialAIGamingApp() {
                             cacheStatus = "Cleared " + removed + " cached fixture records and their quote observations. Prediction history was preserved."
                         }
                     },
+                    onAiSettingsSaved = { refreshSportsData(commonSportIds) },
                 )
                 showAnalysis -> MatchAnalysisScreen(
                     modifier = Modifier.padding(padding),
@@ -1200,7 +1201,8 @@ private fun SettingsScreen(
     onThemeModeChange: (String) -> Unit,
     preferences: android.content.SharedPreferences,
     cacheStatus: String,
-    onClearExpiredCache: () -> Unit
+    onClearExpiredCache: () -> Unit,
+    onAiSettingsSaved: () -> Unit
 ) {
     var automaticCacheClearing by remember { mutableStateOf(preferences.getBoolean("auto_cache_clearing", true)) }
     var liveNotifications by remember { mutableStateOf(preferences.getBoolean("notify_live", true)) }
@@ -1314,7 +1316,7 @@ private fun SettingsScreen(
         }
         item {
             Text("AI Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            AiProviderSettingsCard()
+            AiProviderSettingsCard(onSaved = onAiSettingsSaved)
         }
         item {
             Text("AI Research", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1364,7 +1366,7 @@ private fun providerProfileId(name: String): String =
  * text field and are stored through Android Keystore-backed profile storage.
  */
 @Composable
-private fun AiProviderSettingsCard() {
+private fun AiProviderSettingsCard(onSaved: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profileStore = remember(context) {
@@ -1551,8 +1553,9 @@ private fun AiProviderSettingsCard() {
                                 activeProfile = profile
                                 hasSavedKey = true
                                 apiKey = ""
-                                status = "AI provider settings saved securely."
+                                status = "AI provider settings saved securely. Refreshing sports data…"
                                 statusIsError = false
+                                onSaved()
                             } catch (error: Exception) {
                                 status = error.message ?: "Could not save AI settings."
                                 statusIsError = true
