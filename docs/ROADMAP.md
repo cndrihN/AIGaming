@@ -16,7 +16,8 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 - Added an HTTPS licensed-history gateway client with explicit historical-results and app-display entitlement checks; upstream Sportradar/SportsDataIO credentials remain server-side.
 - Added deterministic participant/competition alias resolution using provider IDs and normalized exact aliases; ambiguous and unknown identities are excluded from model identity.
 - Added verified finished-event ingestion, canonical event/result persistence and a football mapper that emits only fully resolved scorelines into the existing Poisson history input contract.
-- Added optional currencyapi.com integration and Settings controls for hourly, 15-minute or 60-second plan cadence, encrypted API-key storage and daily ExchangeRate-API fallback. A paid subscription is not assumed.
+- Added optional currencyapi.com integration and Settings controls for a configurable HTTPS endpoint, hourly/15-minute/60-second plan cadence, encrypted API-key storage and daily ExchangeRate-API fallback. A paid subscription is not assumed.
+- Added editable HTTPS endpoint configuration for The Odds API, plus a Settings section for the AIGaming licensed-history gateway URL and encrypted gateway token. Upstream data-vendor secrets remain server-side.
 
 ## Milestones
 
