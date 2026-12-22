@@ -396,7 +396,7 @@ class AiSportsResearchAgent(
         fixtures: List<SportsFixture>
     ): List<AiSportsScenarioEvidence> {
         if (fixtures.isEmpty()) return emptyList()
-        val candidates = fixtures.take(8)
+        val candidates = fixtures.take(5)
         val fixtureJson = JSONArray().apply {
             candidates.forEach { fixture ->
                 put(JSONObject()
