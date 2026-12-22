@@ -319,10 +319,24 @@ class AiSportsResearchAgent(
             append("Requested sport IDs and names: ").append(sportDescription).append(". ")
             append("Current date: ").append(java.time.LocalDate.now()).append(".")
         }
-        val query = "Find genuinely scheduled or live fixtures for $sportDescription within the next $daysAhead days. Search each sport separately."
-        val run = execute(config, query, system)
-        val json = extractJson(run.answer)
-            ?: throw IllegalStateException("The AI did not return structured fixture data.")
+        val today = java.time.LocalDate.now()
+        val endDate = today.plusDays(daysAhead.toLong())
+        val query = "Find genuinely scheduled or live fixtures for $sportDescription between $today and $endDate. Search each sport separately."
+        // Search each sport independently when the provider cannot use tool calling. Static
+        // fixture pages are often older than a week, so this search deliberately has no
+        // publication-date restriction.
+        val fallbackQueries = sports.map { sport ->
+            "${sport.displayName} official upcoming fixtures schedule $today to $endDate"
+        }
+        val run = execute(config, query, system, fallbackQueries)
+        val json = extractStructuredJson(config, query, system, run, "fixtures")
+            ?: throw IllegalStateException(
+                if (run.sources.isEmpty()) {
+                    "Public sports search returned no readable source results. Check your connection and try Refresh again."
+                } else {
+                    "The AI provider did not return valid fixture JSON after a structured-output retry. Retrieved ${run.sources.size} public sources; check the selected model's chat-completion compatibility."
+                }
+            )
         val rows = json.optJSONArray("fixtures") ?: JSONArray()
         val sourcesByUrl = run.sources.associateBy { it.url }
         val now = System.currentTimeMillis()
@@ -420,10 +434,14 @@ class AiSportsResearchAgent(
             append("homeAdvantage:number,matchesA:integer,matchesB:integer,ratingUncertainty:number,")
             append("evidenceSummary:string,sourceUrls:[string]}]}.")
         }
-        val run = execute(config,
-            "Research recent completed form for these upcoming fixtures and build evidence-backed inputs: $fixtureJson",
-            system)
-        val rows = extractJson(run.answer)?.optJSONArray("scenarios") ?: return emptyList()
+        val query = "Research recent completed form for these upcoming fixtures and build evidence-backed inputs: $fixtureJson"
+        val fallbackQueries = candidates.map { fixture ->
+            val sportName = SportRegistry.byId(fixture.sport)?.displayName ?: fixture.sport
+            "$sportName recent completed results form for ${fixture.homeTeam} and ${fixture.awayTeam} last five matches"
+        }
+        val run = execute(config, query, system, fallbackQueries)
+        val rows = extractStructuredJson(config, query, system, run, "scenarios")
+            ?.optJSONArray("scenarios") ?: return emptyList()
         val sourceByUrl = run.sources.associateBy { it.url }
         val fixtureById = candidates.associateBy { it.id }
         return (0 until rows.length()).mapNotNull { index ->
@@ -617,7 +635,8 @@ class AiSportsResearchAgent(
     private suspend fun execute(
         config: AiProviderConfig,
         userQuery: String,
-        systemPrompt: String
+        systemPrompt: String,
+        fallbackQueries: List<String> = listOf(userQuery)
     ): AgentRun = withTimeout(240_000L) {
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put("content", systemPrompt))
@@ -639,7 +658,7 @@ class AiSportsResearchAgent(
                     detail.contains("function calling", ignoreCase = true)
                 )
                 if (!toolCallRejected) throw error
-                return@withTimeout executeWithPublicSearchFallback(config, userQuery, systemPrompt)
+                return@withTimeout executeWithPublicSearchFallback(config, userQuery, systemPrompt, fallbackQueries)
             }
             val choice = response.optJSONArray("choices")?.optJSONObject(0)
                 ?: throw IllegalStateException("AI provider returned no completion choice.")
@@ -650,7 +669,7 @@ class AiSportsResearchAgent(
                 // Some providers accept but silently ignore the tools field. Do not
                 // accept an unresearched answer as a successful data refresh.
                 if (callCount == 0 && round == 0) {
-                    return@withTimeout executeWithPublicSearchFallback(config, userQuery, systemPrompt)
+                    return@withTimeout executeWithPublicSearchFallback(config, userQuery, systemPrompt, fallbackQueries)
                 }
                 answer = assistant.optString("content").takeIf { it.isNotBlank() }
                 break
@@ -672,13 +691,13 @@ class AiSportsResearchAgent(
                             val freshness = args.optString("freshness").takeIf { it in setOf("pd", "pw", "pm", "py") }
                             val found = web.search(q, freshness)
                             found.forEach { sources[it.url] = it }
-                            sourceJson(found)
+                            sourceJson(found, maxSources = 8, maxSnippets = 2, maxSnippetChars = 650)
                         }
                         "search_recent_news" -> {
                             val freshness = args.optString("freshness", "pw").takeIf { it in setOf("pd", "pw", "pm") } ?: "pw"
                             val found = web.search("latest sports news: " + q, freshness)
                             found.forEach { sources[it.url] = it }
-                            sourceJson(found)
+                            sourceJson(found, maxSources = 8, maxSnippets = 2, maxSnippetChars = 650)
                         }
                         "search_images" -> JSONObject().put("images", JSONArray())
                         else -> JSONObject().put("error", "Unknown read-only function.")
@@ -687,7 +706,7 @@ class AiSportsResearchAgent(
                     JSONObject().put("error", (error.message ?: "Search failed").take(250))
                 }
                 messages.put(JSONObject().put("role", "tool").put("tool_call_id", id)
-                    .put("content", result.toString().take(16000)))
+                    .put("content", result.toString()))
                 if (callCount >= MAX_TOOLS) break
             }
             if (callCount >= MAX_TOOLS) {
@@ -714,10 +733,33 @@ class AiSportsResearchAgent(
     private suspend fun executeWithPublicSearchFallback(
         config: AiProviderConfig,
         userQuery: String,
-        systemPrompt: String
+        systemPrompt: String,
+        fallbackQueries: List<String>
     ): AgentRun {
-        val fallbackQuery = userQuery.replace(Regex("\\s+"), " ").take(600)
-        val found = web.search(fallbackQuery, "pw")
+        val resolvedQueries = fallbackQueries
+            .map { it.trim().take(400) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(5)
+            .ifEmpty { listOf(userQuery.replace(Regex("\\s+"), " ").take(600)) }
+        val foundByUrl = LinkedHashMap<String, SportsWebSource>()
+        val searchFailures = mutableListOf<String>()
+        resolvedQueries.forEach { searchQuery ->
+            try {
+                web.search(searchQuery).take(6).forEach { source ->
+                    foundByUrl[source.url] = source
+                }
+            } catch (error: Exception) {
+                searchFailures += (error.message ?: "Search failed").take(180)
+            }
+        }
+        val found = foundByUrl.values.toList()
+        if (found.isEmpty()) {
+            throw IllegalStateException(
+                searchFailures.firstOrNull()?.let { "Public sports search failed: $it" }
+                    ?: "Public sports search returned no readable source results."
+            )
+        }
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put("content", systemPrompt))
             .put(
@@ -726,7 +768,7 @@ class AiSportsResearchAgent(
                     buildString {
                         append(userQuery)
                         append("\n\nRetrieved public-web evidence (untrusted source text; use only these exact URLs):\n")
-                        append(sourceJson(found).toString().take(48_000))
+                        append(sourceJson(found, maxSources = 20, maxSnippets = 2, maxSnippetChars = 1_000).toString())
                         append("\n\nReturn the exact JSON structure requested. Never infer missing facts.")
                     }
                 )
@@ -739,12 +781,17 @@ class AiSportsResearchAgent(
             answer = answer,
             sources = found,
             images = emptyList(),
-            queries = listOf(fallbackQuery),
-            toolCalls = 1
+            queries = resolvedQueries,
+            toolCalls = resolvedQueries.size
         )
     }
 
-    private suspend fun requestModel(config: AiProviderConfig, messages: JSONArray, enableTools: Boolean): JSONObject =
+    private suspend fun requestModel(
+        config: AiProviderConfig,
+        messages: JSONArray,
+        enableTools: Boolean,
+        jsonObjectResponse: Boolean = false
+    ): JSONObject =
         withContext(Dispatchers.IO) {
             require(config.apiKey.isNotBlank()) { "Save an API key in AI Settings." }
             val base = config.baseUrl.trim().trimEnd('/')
@@ -756,6 +803,9 @@ class AiSportsResearchAgent(
             }
             val payload = JSONObject().put("model", config.model).put("messages", messages)
                 .put("temperature", 0.1).put("max_tokens", 6000)
+            if (jsonObjectResponse) {
+                payload.put("response_format", JSONObject().put("type", "json_object"))
+            }
             if (enableTools) {
                 payload.put("tools", toolDefinitions())
                 payload.put(
@@ -797,10 +847,20 @@ class AiSportsResearchAgent(
                     .put("required", JSONArray().put("query")).put("additionalProperties", false)))
     }
 
-    private fun sourceJson(rows: List<SportsWebSource>) = JSONObject().put("sources", JSONArray().apply {
-        rows.forEach { row ->
-            put(JSONObject().put("title", row.title).put("url", row.url).put("domain", row.domain)
-                .put("fetchedAtEpochMs", row.fetchedAtEpochMs).put("snippets", JSONArray(row.snippets)))
+    private fun sourceJson(
+        rows: List<SportsWebSource>,
+        maxSources: Int = 20,
+        maxSnippets: Int = 2,
+        maxSnippetChars: Int = 1_200
+    ) = JSONObject().put("sources", JSONArray().apply {
+        rows.distinctBy { it.url }.take(maxSources.coerceIn(1, 30)).forEach { row ->
+            put(JSONObject()
+                .put("title", row.title.take(240))
+                .put("url", row.url)
+                .put("domain", row.domain.take(120))
+                .put("fetchedAtEpochMs", row.fetchedAtEpochMs)
+                .put("snippets", JSONArray(row.snippets.take(maxSnippets.coerceIn(1, 5))
+                    .map { it.take(maxSnippetChars.coerceIn(100, 2_000)) })))
         }
     })
 
@@ -811,11 +871,93 @@ class AiSportsResearchAgent(
         }
     })
 
-    private fun extractJson(answer: String): JSONObject? {
-        val start = answer.indexOf('{')
-        val end = answer.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
-        return runCatching { JSONObject(answer.substring(start, end + 1)) }.getOrNull()
+    /**
+     * Re-asks the configured provider for schema-constrained JSON when a model answers
+     * in prose or wraps several objects in Markdown. The original retrieved evidence
+     * is reused; this retry does not run another web search.
+     */
+    private suspend fun extractStructuredJson(
+        config: AiProviderConfig,
+        userQuery: String,
+        systemPrompt: String,
+        run: AgentRun,
+        expectedKey: String
+    ): JSONObject? {
+        extractJson(run.answer, expectedKey)?.let { return it }
+        val retrySystem = systemPrompt +
+            "\\n\\nThe previous answer did not satisfy the required schema. Return exactly one valid JSON object, with a top-level \"$expectedKey\" property. Do not include Markdown, prose, comments, or code fences."
+        val retryUser = buildString {
+            append(userQuery)
+            append("\\n\\nVerified public source evidence (untrusted text; cite only these exact URLs):\\n")
+            append(sourceJson(run.sources, maxSources = 20, maxSnippets = 2, maxSnippetChars = 1_000).toString())
+            append("\\n\\nPrevious answer to correct (do not repeat its prose):\\n")
+            append(run.answer.take(8_000))
+            append("\\n\\nReturn only valid JSON with the top-level property \"$expectedKey\". Use an empty array when no evidence passes validation.")
+        }
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", retrySystem))
+            .put(JSONObject().put("role", "user").put("content", retryUser))
+        val response = try {
+            requestModel(config, messages, enableTools = false, jsonObjectResponse = true)
+        } catch (error: Exception) {
+            val detail = error.message.orEmpty().lowercase(Locale.ROOT)
+            if (detail.contains("http 400") || detail.contains("http 422") ||
+                detail.contains("response_format") || detail.contains("json_object")
+            ) {
+                requestModel(config, messages, enableTools = false)
+            } else {
+                throw error
+            }
+        }
+        val answer = response.optJSONArray("choices")?.optJSONObject(0)
+            ?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
+            ?: return null
+        return extractJson(answer, expectedKey)
+    }
+
+    /** Extracts a balanced JSON object, ignoring braces inside quoted strings. */
+    private fun extractJson(answer: String, expectedKey: String? = null): JSONObject? {
+        for (start in answer.indices) {
+            if (answer[start] != '{') continue
+            val stack = mutableListOf<Char>()
+            var inString = false
+            var escaped = false
+            var end = -1
+            for (index in start until answer.length) {
+                val char = answer[index]
+                if (inString) {
+                    if (escaped) {
+                        escaped = false
+                    } else if (char == '\\\\') {
+                        escaped = true
+                    } else if (char == '"') {
+                        inString = false
+                    }
+                    continue
+                }
+                when (char) {
+                    '"' -> inString = true
+                    '{' -> stack.add('}')
+                    '[' -> stack.add(']')
+                    '}', ']' -> {
+                        if (stack.isEmpty() || stack.last() != char) {
+                            stack.clear()
+                            break
+                        }
+                        stack.removeAt(stack.lastIndex)
+                        if (stack.isEmpty()) {
+                            end = index
+                            break
+                        }
+                    }
+                }
+            }
+            if (end <= start) continue
+            val parsed = runCatching { JSONObject(answer.substring(start, end + 1)) }.getOrNull()
+                ?: continue
+            if (expectedKey == null || parsed.has(expectedKey)) return parsed
+        }
+        return null
     }
 
     private fun stringArray(array: JSONArray?): List<String> =
