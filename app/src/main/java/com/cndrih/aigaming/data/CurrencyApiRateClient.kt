@@ -33,13 +33,13 @@ class CurrencyApiRateClient(
         }
         val base = baseCode.trim().uppercase(Locale.US)
         require(base.matches(Regex("[A-Z]{3}"))) { "Use a three-letter ISO 4217 currency code." }
-        val url = baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
-            ?.newBuilder()
-            ?.also { require(it.build().isHttps) { "Currency API endpoint must use HTTPS." } }
-            ?.addPathSegments("v3/latest")
+        val endpoint = baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("Currency API endpoint URL is invalid.")
+        require(endpoint.isHttps) { "Currency API endpoint must use HTTPS." }
+        val url = endpoint.newBuilder()
+            .addPathSegments("v3/latest")
             .addQueryParameter("base_currency", base)
             .build()
-            ?: throw IllegalArgumentException("Currency API endpoint URL is invalid.")
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
