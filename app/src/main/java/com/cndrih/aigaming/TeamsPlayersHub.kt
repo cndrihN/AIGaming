@@ -51,8 +51,10 @@ fun TeamsPlayersHub(sport: String) {
             report = null
             try {
                 val aiStore = AiProviderProfileStore(context.applicationContext).also { it.ensureLegacyProfile() }
-                val aiProfile = aiStore.activeProfile() ?: error("Add an OpenAI-compatible AI profile in Settings.")
-                val aiKey = aiStore.apiKey(aiProfile.id) ?: error("Save an API key for the active AI profile.")
+                val aiProfile = aiStore.activeProfile()
+                    ?: error("AI web research is not configured on this device.")
+                val aiKey = aiStore.apiKey(aiProfile.id)
+                    ?: error("The configured AI model has no saved API key.")
                 val webKey = SecureApiKeyStore(context.applicationContext).read("brave_search")
                     ?: error("Add a Brave Search API key in Settings to enable AI web research.")
                 val result = AiSportsResearchAgent().research(
@@ -153,7 +155,7 @@ fun TeamsPlayersHub(sport: String) {
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Live search requires the web-search key and an OpenAI-compatible model that supports Chat Completions tool calling. Research is read-only and never bypasses site access controls.",
+            Text("AI research uses a configured model and permitted public-web search. It is read-only and respects website access controls.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
