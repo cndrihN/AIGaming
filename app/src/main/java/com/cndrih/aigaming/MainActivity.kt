@@ -109,8 +109,8 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * The approved Material 3 sports experience is the default. The preserved statistical
- * prediction workspace remains accessible from Settings and match analysis.
+ * The redesigned Material 3 experience is the only active application UI.
+ * Retired legacy screens are intentionally not reachable from the activity.
  */
 @Composable
 private fun AIGamingRoot() {
