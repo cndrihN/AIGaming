@@ -15,11 +15,9 @@ data class AiSportsPipelineResult(
 )
 
 /**
- * Coordinates public-web discovery, AI evidence extraction, persistence and the
- * existing deterministic sport-aware prediction engine.
- *
- * The model never writes a prediction directly: it supplies bounded inputs that
- * must pass validation in AiSportsResearchAgent and SportScenarioPredictionEngine.
+ * Loads fixtures from the public ESPN scoreboard first, then uses the configured AI
+ * provider only for fallback discovery and evidence-backed form analysis. Fixture
+ * retrieval therefore works even when no AI provider key has been configured.
  */
 class AiSportsDataPipeline(context: Context) {
     private val appContext = context.applicationContext
@@ -27,62 +25,78 @@ class AiSportsDataPipeline(context: Context) {
     private val specialistHistory = SpecialistPredictionHistoryStore(appContext)
     private val providerStore = AiProviderProfileStore(appContext)
     private val modelCatalog = AiModelCatalogClient()
+    private val espnFixtures = EspnPublicFixtureClient()
     private val researchAgent = AiSportsResearchAgent()
 
-    suspend fun isConfigured(): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            providerStore.ensureLegacyProfile()
-            val profile = providerStore.activeProfile() ?: return@runCatching false
-            !profile.baseUrl.isBlank() && !providerStore.apiKey(profile.id).isNullOrBlank()
-        }.getOrDefault(false)
-    }
+    /** Public scoreboards are keyless, so the data refresh can always be attempted. */
+    suspend fun isConfigured(): Boolean = true
 
     suspend fun refresh(sportIds: List<String>, daysAhead: Int = 7): AiSportsPipelineResult {
-        require(sportIds.isNotEmpty() && sportIds.size <= 5) { "Refresh one to five sports at a time." }
-        providerStore.ensureLegacyProfile()
-        val profile = providerStore.activeProfile()
-            ?: throw IllegalStateException("Add an AI provider in Settings before refreshing sports data.")
-        val apiKey = providerStore.apiKey(profile.id)?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Save an API key in AI Settings before refreshing sports data.")
-        val model = if (profile.model.equals(AiModelCatalogClient.AUTOMATIC_MODEL_ID, ignoreCase = true)) {
-            val available = modelCatalog.listModels(
-                baseUrl = profile.baseUrl,
-                apiKey = apiKey,
-                apiKeyHeader = profile.apiKeyHeader,
-                apiKeyPrefix = profile.apiKeyPrefix
-            )
-            modelCatalog.selectAutomaticModel(available)
-                ?: throw IllegalStateException("The endpoint did not return a suitable text/chat model.")
-        } else {
-            profile.model
+        require(sportIds.isNotEmpty() && sportIds.size <= 10) { "Refresh one to ten sports at a time." }
+
+        val warnings = mutableListOf<String>()
+        val publicReport = espnFixtures.fetchFixtures(sportIds.distinct(), daysAhead)
+        warnings += publicReport.warnings
+        var fixtures = publicReport.fixtures
+
+        val aiConfigResult = loadAiConfig()
+        val config = aiConfigResult.first
+        aiConfigResult.second?.let { warnings += it }
+
+        // Use AI web search as a secondary discovery path only when the direct scoreboard
+        // source has no events. Never allow an empty AI array to suppress direct fixtures.
+        if (fixtures.isEmpty() && config != null) {
+            try {
+                val aiReport = researchAgent.researchFixtures(config, sportIds.distinct().take(5), daysAhead)
+                fixtures = aiReport.fixtures
+                if (fixtures.isNotEmpty()) {
+                    warnings += "Some fixtures were discovered through AI-assisted public web research."
+                }
+            } catch (error: Exception) {
+                warnings += "AI fallback discovery failed: ${(error.message ?: "request failed").take(220)}"
+            }
         }
-        val config = AiProviderConfig(
-            baseUrl = profile.baseUrl,
-            model = model,
-            apiKey = apiKey,
-            apiKeyHeader = profile.apiKeyHeader,
-            apiKeyPrefix = profile.apiKeyPrefix
-        )
-        val report = researchAgent.researchFixtures(config, sportIds.distinct(), daysAhead)
-        val fixtureCount = if (report.fixtures.isEmpty()) 0 else withContext(Dispatchers.IO) {
+
+        val retrievedAt = System.currentTimeMillis()
+        val providerName = if (fixtures.any { it.sourceUrls.any { url -> url.contains("espn.com", true) } }) {
+            "ESPN public scoreboard"
+        } else {
+            "AI public web research"
+        }
+        val fixtureCount = if (fixtures.isEmpty()) 0 else withContext(Dispatchers.IO) {
             fixtureStore.saveSnapshot(
-                AI_PUBLIC_WEB_PROVIDER_ID,
+                FIXTURE_PROVIDER_ID,
                 SportsFeedSnapshot(
-                    providerName = "AI public web research",
-                    retrievedAtEpochMs = report.retrievedAtEpochMs,
-                    fixtures = report.fixtures
+                    providerName = providerName,
+                    retrievedAtEpochMs = retrievedAt,
+                    fixtures = fixtures.distinctBy { it.id }
                 )
             )
         }
 
-        val warnings = mutableListOf<String>()
+        if (config == null) {
+            if (fixtures.isNotEmpty()) {
+                warnings += "Fixtures were loaded without an AI provider. Add an AI endpoint and API key in Settings to generate evidence-backed predictions."
+            } else {
+                warnings += "No fixtures were returned for these sports and dates. Configure an AI provider to enable secondary public-web discovery and prediction research."
+            }
+            return AiSportsPipelineResult(
+                fixturesDiscovered = fixtures.size,
+                fixturesSaved = fixtureCount,
+                modelRunsSaved = 0,
+                modelRunsSkipped = 0,
+                warnings = warnings.distinct(),
+                retrievedAtEpochMs = retrievedAt
+            )
+        }
+
         var savedPredictions = 0
         var skippedPredictions = 0
-        if (report.fixtures.isNotEmpty()) {
+        if (fixtures.isNotEmpty()) {
             val evidence = try {
-                researchAgent.researchScenarioInputs(config, report.fixtures)
+                researchAgent.researchScenarioInputs(config, fixtures)
             } catch (error: Exception) {
-                warnings += "Fixtures were saved, but recent-form research was unavailable: ${error.message ?: "request failed"}"
+                warnings += "Fixtures were loaded, but recent-form research failed: ${(error.message ?: "request failed").take(220)}"
                 emptyList()
             }
             val recentIds = withContext(Dispatchers.IO) {
@@ -139,27 +153,59 @@ class AiSportsDataPipeline(context: Context) {
                     savedPredictions++
                 }
             }
-            if (evidence.size < report.fixtures.size) {
-                skippedPredictions += (report.fixtures.size - evidence.size).coerceAtLeast(0)
+            if (evidence.size < fixtures.size) {
+                skippedPredictions += (fixtures.size - evidence.size).coerceAtLeast(0)
             }
         }
-        if (report.fixtures.isEmpty()) {
-            warnings += "No fixtures passed participant, date and source-evidence checks for the selected sports."
+
+        if (fixtures.isEmpty()) {
+            warnings += "No upcoming or live fixtures passed the available public-source checks for the selected sports."
         } else if (savedPredictions == 0) {
-            warnings += "Fixtures are available, but no predictions were saved because enough recent, source-backed form data was not found."
+            warnings += "Fixtures are available, but predictions were not saved because recent participant form could not be sufficiently verified or recent model runs already exist."
         }
         return AiSportsPipelineResult(
-            fixturesDiscovered = report.fixtures.size,
+            fixturesDiscovered = fixtures.size,
             fixturesSaved = fixtureCount,
             modelRunsSaved = savedPredictions,
             modelRunsSkipped = skippedPredictions,
-            warnings = warnings,
-            retrievedAtEpochMs = report.retrievedAtEpochMs
+            warnings = warnings.distinct(),
+            retrievedAtEpochMs = retrievedAt
         )
     }
 
+    private suspend fun loadAiConfig(): Pair<AiProviderConfig?, String?> {
+        return try {
+            providerStore.ensureLegacyProfile()
+            val profile = providerStore.activeProfile()
+                ?: return null to "AI predictions are disabled because no AI provider is configured."
+            val apiKey = providerStore.apiKey(profile.id)?.takeIf { it.isNotBlank() }
+                ?: return null to "AI predictions are disabled because the configured provider has no saved API key."
+            val model = if (profile.model.equals(AiModelCatalogClient.AUTOMATIC_MODEL_ID, ignoreCase = true)) {
+                val available = modelCatalog.listModels(
+                    baseUrl = profile.baseUrl,
+                    apiKey = apiKey,
+                    apiKeyHeader = profile.apiKeyHeader,
+                    apiKeyPrefix = profile.apiKeyPrefix
+                )
+                modelCatalog.selectAutomaticModel(available)
+                    ?: return null to "The AI endpoint did not return a suitable text/chat model. Fixtures can still load."
+            } else {
+                profile.model
+            }
+            AiProviderConfig(
+                baseUrl = profile.baseUrl,
+                model = model,
+                apiKey = apiKey,
+                apiKeyHeader = profile.apiKeyHeader,
+                apiKeyPrefix = profile.apiKeyPrefix
+            ) to null
+        } catch (error: Exception) {
+            null to "AI prediction setup is unavailable: ${(error.message ?: "provider configuration error").take(180)}"
+        }
+    }
+
     companion object {
-        const val AI_PUBLIC_WEB_PROVIDER_ID = "ai-public-web"
+        const val FIXTURE_PROVIDER_ID = "public-scoreboards"
         const val PREDICTION_REFRESH_WINDOW_MS = 8L * 60L * 60L * 1000L
     }
 }
