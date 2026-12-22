@@ -2047,11 +2047,22 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                     Text(profile.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                     Text(profile.baseUrl + profile.fixturesPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                TextButton(onClick = {
-                                    sportsStore.deleteProfile(profile.id)
-                                    sportsProfiles = sportsStore.listProfiles()
-                                    sportsStatus = "Removed ${profile.name} and its stored API key."
-                                }) { Text("Remove") }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    TextButton(onClick = {
+                                        sportsProviderName = profile.name
+                                        sportsBaseUrl = profile.baseUrl
+                                        sportsFixturesPath = profile.fixturesPath
+                                        sportsApiKeyHeader = profile.apiKeyHeader
+                                        sportsApiKeyPrefix = profile.apiKeyPrefix
+                                        sportsApiKey = ""
+                                        sportsStatus = "Editing ${profile.name}. Leave the key blank to keep its encrypted credential."
+                                    }) { Text("Edit") }
+                                    TextButton(onClick = {
+                                        sportsStore.deleteProfile(profile.id)
+                                        sportsProfiles = sportsStore.listProfiles()
+                                        sportsStatus = "Removed ${profile.name} and its stored API key."
+                                    }) { Text("Remove") }
+                                }
                             }
                         }
                     }
@@ -2080,7 +2091,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
             var historyAliasesJson by remember { mutableStateOf(historyPrefs.getString("aliases_json", aliasExample) ?: aliasExample) }
             var historyStatus by remember { mutableStateOf("Configure the gateway and exact provider-to-canonical aliases before syncing. Provider secrets stay server-side.") }
             var historySyncing by remember { mutableStateOf(false) }
-            val cachedHistory = remember { FootballHistoryCacheStore(context.applicationContext).latest() }
+            var cachedHistory by remember { mutableStateOf(FootballHistoryCacheStore(context.applicationContext).latest()) }
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("LICENSED HISTORICAL RESULTS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -2142,6 +2153,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                     FootballHistoryCacheStore(context.applicationContext).save(
                                         canonicalCompetition, canonicalSeason, snapshot.providerId, snapshot.retrievedAtEpochMs, mappedMatches
                                     )
+                                    cachedHistory = FootballHistoryCacheStore(context.applicationContext).latest()
                                     historyStatus = "Sync complete: ${snapshot.events.size} licensed finished events received; ${mappedMatches.size} football results resolved and cached for the Prediction Lab."
                                 } else {
                                     historyStatus = "Gateway returned ${snapshot.events.size} finished events, but none passed exact alias/result validation. Add the correct competition and participant aliases; no unresolved data was sent to the model."
