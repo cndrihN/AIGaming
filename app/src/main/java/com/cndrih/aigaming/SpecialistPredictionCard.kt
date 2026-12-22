@@ -377,7 +377,7 @@ fun SpecialistPredictionCard(sport: SportDefinition) {
             }
             if (history.isNotEmpty()) {
                 HorizontalDivider()
-                Text("RECENT ${sport.displayName.toUpperCase(Locale.getDefault())} PREDICTIONS",
+                Text("RECENT ${sport.displayName.uppercase(Locale.getDefault())} PREDICTIONS",
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 history.forEach { entry ->
                     TextButton(
