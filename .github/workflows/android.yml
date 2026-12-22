@@ -29,10 +29,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.1.0"
-      - name: Build debug APK
+      - name: Build debug APK and R8-minified release APK
         run: |
           for attempt in 1 2 3; do
-            if gradle --no-daemon --max-workers=2 :app:assembleDebug; then
+            if gradle --no-daemon --max-workers=2 :app:assembleDebug :app:assembleRelease; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -45,6 +45,8 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: aigaming-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: aigaming-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
           if-no-files-found: error
