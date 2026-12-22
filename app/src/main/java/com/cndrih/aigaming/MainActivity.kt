@@ -36,6 +36,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.cndrih.aigaming.data.LicensedHistoricalResultsClient
+import com.cndrih.aigaming.data.LicensedHistoryIngestionService
+import com.cndrih.aigaming.data.EntityAliasJsonParser
+import com.cndrih.aigaming.data.FootballHistoryCacheStore
+import com.cndrih.aigaming.domain.EntityAliasMatcher
+import com.cndrih.aigaming.domain.AliasEntityType
+import com.cndrih.aigaming.domain.AliasResolution
+import com.cndrih.aigaming.domain.FootballHistoryAggregator
+import com.cndrih.aigaming.domain.FootballPredictionInputFactory
 import com.cndrih.aigaming.data.AiProviderConfig
 import com.cndrih.aigaming.data.AiProviderProfile
 import com.cndrih.aigaming.data.AiProviderProfileStore
@@ -580,17 +589,38 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                         Button(
                             onClick = {
                                 try {
-                                    val input = PredictionInput(
-                                        homeTeam = homeTeam.trim(),
-                                        awayTeam = awayTeam.trim(),
-                                        homeExpectedGoals = homeXg.toDoubleOrNull()
-                                            ?: throw IllegalArgumentException("Enter a valid home xG value."),
-                                        awayExpectedGoals = awayXg.toDoubleOrNull()
-                                            ?: throw IllegalArgumentException("Enter a valid away xG value."),
-                                        homeMatchesUsed = 0,
-                                        awayMatchesUsed = 0,
-                                        dataAgeMinutes = 0
-                                    )
+                                    val cached = FootballHistoryCacheStore(context.applicationContext).latest()
+                                    val aliasJson = context.getSharedPreferences("history_gateway_settings", Context.MODE_PRIVATE)
+                                        .getString("aliases_json", "[]") ?: "[]"
+                                    val aliasMatcher = EntityAliasMatcher(EntityAliasJsonParser.parse(aliasJson))
+                                    val homeAlias = aliasMatcher.resolve(AliasEntityType.PARTICIPANT, cached?.providerId.orEmpty(), null, homeTeam.trim()) as? AliasResolution.Matched
+                                    val awayAlias = aliasMatcher.resolve(AliasEntityType.PARTICIPANT, cached?.providerId.orEmpty(), null, awayTeam.trim()) as? AliasResolution.Matched
+                                    val input = if (cached != null && homeAlias != null && awayAlias != null) {
+                                        val asOf = System.currentTimeMillis()
+                                        val dataset = FootballHistoryAggregator.aggregate(
+                                            cached.matches, cached.competitionId, cached.seasonId, asOf
+                                        )
+                                        FootballPredictionInputFactory.create(
+                                            homeTeamId = homeAlias.canonicalId,
+                                            awayTeamId = awayAlias.canonicalId,
+                                            homeTeamName = homeTeam.trim(),
+                                            awayTeamName = awayTeam.trim(),
+                                            dataset = dataset,
+                                            asOfEpochMs = asOf
+                                        ).predictionInput
+                                    } else {
+                                        PredictionInput(
+                                            homeTeam = homeTeam.trim(),
+                                            awayTeam = awayTeam.trim(),
+                                            homeExpectedGoals = homeXg.toDoubleOrNull()
+                                                ?: throw IllegalArgumentException("Enter valid manual xG values or sync verified history and aliases."),
+                                            awayExpectedGoals = awayXg.toDoubleOrNull()
+                                                ?: throw IllegalArgumentException("Enter valid manual xG values or sync verified history and aliases."),
+                                            homeMatchesUsed = 0,
+                                            awayMatchesUsed = 0,
+                                            dataAgeMinutes = 0
+                                        )
+                                    }
                                     val result = PredictionEngine.predict(input)
                                     val record = PredictionRecord.create(input, result)
                                     historyStore.save(record)
@@ -598,7 +628,7 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                                     aiExplanation = null
                                     aiStatus = ""
                                     history = historyStore.recent(100)
-                                    status = "Scenario calculated and saved locally."
+                                    status = if (input.homeMatchesUsed > 0 && input.awayMatchesUsed > 0) "Prediction generated from verified, alias-resolved historical results and saved locally." else "Manual xG scenario calculated and saved locally; evidence remains LIMITED."
                                 } catch (error: Exception) {
                                     status = error.message ?: "Could not calculate this scenario."
                                 }
@@ -607,7 +637,7 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                         ) { Text("Generate & save football scenario") }
                         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            "This screen does not fetch fixtures or derive xG from team data. Manually entered values are illustrative and remain LIMITED evidence.",
+                            "Sync licensed finished results in Settings and define exact participant/competition aliases to derive venue-adjusted xG automatically. If history is unavailable or names do not resolve, the manual inputs remain illustrative and LIMITED.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2038,29 +2068,103 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
             val historyPrefs = context.getSharedPreferences("history_gateway_settings", Context.MODE_PRIVATE)
             var historyGatewayUrl by remember { mutableStateOf(historyPrefs.getString("base_url", "") ?: "") }
             var historyGatewayToken by remember { mutableStateOf("") }
-            var historyStatus by remember { mutableStateOf("Configure your AIGaming licensed-results gateway. Provider credentials must stay on the server.") }
+            var historySportId by remember { mutableStateOf(historyPrefs.getString("sport_id", "football") ?: "football") }
+            var historyCompetitionId by remember { mutableStateOf(historyPrefs.getString("competition_id", "") ?: "") }
+            var historySeasonId by remember { mutableStateOf(historyPrefs.getString("season_id", "") ?: "") }
+            var historyFromEpoch by remember { mutableStateOf(historyPrefs.getString("from_epoch_ms", "1704067200000") ?: "1704067200000") }
+            var historyToEpoch by remember { mutableStateOf(historyPrefs.getString("to_epoch_ms", System.currentTimeMillis().toString()) ?: System.currentTimeMillis().toString()) }
+            val aliasExample = """[
+  {"type":"COMPETITION","canonicalId":"epl","canonicalName":"Premier League","aliases":["English Premier League"],"providerIds":{"your-provider":"competition-id"}},
+  {"type":"PARTICIPANT","canonicalId":"arsenal","canonicalName":"Arsenal","aliases":["Arsenal FC"],"providerIds":{"your-provider":"participant-id"}}
+]"""
+            var historyAliasesJson by remember { mutableStateOf(historyPrefs.getString("aliases_json", aliasExample) ?: aliasExample) }
+            var historyStatus by remember { mutableStateOf("Configure the gateway and exact provider-to-canonical aliases before syncing. Provider secrets stay server-side.") }
+            var historySyncing by remember { mutableStateOf(false) }
+            val cachedHistory = remember { FootballHistoryCacheStore(context.applicationContext).latest() }
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("LICENSED HISTORICAL RESULTS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Enter the AIGaming gateway URL and app access token. Sportradar, SportsDataIO or other upstream provider secrets belong on your backend, never in this Android app.")
+                    Text("Sync completed results through your AIGaming gateway. The gateway must enforce provider licence rights for historical access and app display.")
                     OutlinedTextField(historyGatewayUrl, { historyGatewayUrl = it }, label = { Text("Gateway HTTPS base URL") }, placeholder = { Text("https://data.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(historyGatewayToken, { historyGatewayToken = it }, label = { Text("Gateway access token (blank keeps saved token)") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(historyGatewayToken, { historyGatewayToken = it }, label = { Text("Gateway token (blank keeps saved token)") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(historySportId, { historySportId = it }, label = { Text("Sport ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(historyCompetitionId, { historyCompetitionId = it }, label = { Text("Provider competition ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(historySeasonId, { historySeasonId = it }, label = { Text("Provider season ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(historyFromEpoch, { historyFromEpoch = it }, label = { Text("From · epoch ms") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(historyToEpoch, { historyToEpoch = it }, label = { Text("To · epoch ms") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                    OutlinedTextField(historyAliasesJson, { historyAliasesJson = it }, label = { Text("Canonical alias mappings · JSON") }, supportingText = { Text("Exact aliases or provider IDs only. Unknown/ambiguous entities are excluded.") }, minLines = 5, maxLines = 9, modifier = Modifier.fillMaxWidth())
                     Button(onClick = {
                         try {
                             val endpoint = historyGatewayUrl.trim().trimEnd('/')
                             require(endpoint.startsWith("https://")) { "Historical results gateway must use HTTPS." }
-                            historyPrefs.edit().putString("base_url", endpoint).apply()
+                            require(historyCompetitionId.isNotBlank() && historySeasonId.isNotBlank()) { "Provider competition and season IDs are required." }
+                            EntityAliasJsonParser.parse(historyAliasesJson)
+                            historyPrefs.edit().putString("base_url", endpoint).putString("sport_id", historySportId.trim())
+                                .putString("competition_id", historyCompetitionId.trim()).putString("season_id", historySeasonId.trim())
+                                .putString("from_epoch_ms", historyFromEpoch.trim()).putString("to_epoch_ms", historyToEpoch.trim())
+                                .putString("aliases_json", historyAliasesJson).apply()
                             if (historyGatewayToken.isNotBlank()) SecureApiKeyStore(context.applicationContext).save(historyGatewayToken.trim(), "history_gateway")
                             historyGatewayToken = ""
-                            historyStatus = "Gateway settings saved. Upstream provider licence and server deployment still need to be configured."
+                            historyStatus = "Gateway settings and alias mappings saved securely."
                         } catch (error: Exception) { historyStatus = error.message ?: "Could not save gateway settings." }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Save historical data gateway") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Save gateway & alias settings") }
+                    OutlinedButton(enabled = !historySyncing, onClick = {
+                        scope.launch {
+                            historySyncing = true
+                            historyStatus = "Fetching licensed historical results…"
+                            try {
+                                val token = historyGatewayToken.takeIf { it.isNotBlank() }
+                                    ?: SecureApiKeyStore(context.applicationContext).read("history_gateway").orEmpty()
+                                require(token.isNotBlank()) { "Save the gateway token first." }
+                                val from = historyFromEpoch.toLongOrNull() ?: throw IllegalArgumentException("From date must be epoch milliseconds.")
+                                val to = historyToEpoch.toLongOrNull() ?: throw IllegalArgumentException("To date must be epoch milliseconds.")
+                                val aliases = EntityAliasMatcher(EntityAliasJsonParser.parse(historyAliasesJson))
+                                val snapshot = LicensedHistoricalResultsClient().fetch(
+                                    gatewayBaseUrl = historyGatewayUrl.trim(),
+                                    gatewayToken = token,
+                                    sportId = historySportId.trim(),
+                                    competitionId = historyCompetitionId.trim(),
+                                    seasonId = historySeasonId.trim(),
+                                    fromEpochMs = from,
+                                    toEpochMs = to
+                                )
+                                val mappedMatches = withContext(Dispatchers.IO) {
+                                    CanonicalEventStore(context.applicationContext).use { store ->
+                                        LicensedHistoryIngestionService(store).ingest(snapshot, aliases)
+                                    }
+                                }
+                                val canonicalCompetition = mappedMatches.firstOrNull()?.competitionId
+                                val canonicalSeason = mappedMatches.firstOrNull()?.seasonId
+                                if (mappedMatches.isNotEmpty() && canonicalCompetition != null && canonicalSeason != null) {
+                                    FootballHistoryAggregator.aggregate(mappedMatches, canonicalCompetition, canonicalSeason, System.currentTimeMillis())
+                                    FootballHistoryCacheStore(context.applicationContext).save(
+                                        canonicalCompetition, canonicalSeason, snapshot.providerId, snapshot.retrievedAtEpochMs, mappedMatches
+                                    )
+                                    historyStatus = "Sync complete: ${snapshot.events.size} licensed finished events received; ${mappedMatches.size} football results resolved and cached for the Prediction Lab."
+                                } else {
+                                    historyStatus = "Gateway returned ${snapshot.events.size} finished events, but none passed exact alias/result validation. Add the correct competition and participant aliases; no unresolved data was sent to the model."
+                                }
+                            } catch (error: Exception) {
+                                historyStatus = "Historical sync failed: " + (error.message ?: error.javaClass.simpleName)
+                            } finally { historySyncing = false }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (historySyncing) "Syncing licensed history…" else "Sync & validate historical results") }
+                    if (cachedHistory != null) {
+                        Text("Cached verified football history: ${cachedHistory.matches.size} mapped matches · ${cachedHistory.competitionId} · ${cachedHistory.seasonId}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    OutlinedButton(onClick = {
+                        FootballHistoryCacheStore(context.applicationContext).clear()
+                        historyStatus = "Cached football history cleared."
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Clear cached football history") }
                     OutlinedButton(onClick = {
                         SecureApiKeyStore(context.applicationContext).clear("history_gateway")
                         historyGatewayToken = ""
                         historyStatus = "Gateway token removed from this device."
                     }, modifier = Modifier.fillMaxWidth()) { Text("Remove gateway token") }
                     Text(historyStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Expected query: /v1/historical-results?sportId=…&competitionId=…&seasonId=…&from=…&to=…. Configure vendor credentials and licensing on the gateway server, not in this app.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
