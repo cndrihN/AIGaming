@@ -27,6 +27,8 @@ A native Android multi-sport research and prediction companion covering the comp
 - Settled-outcome accuracy and Brier score reporting.
 - Sport-specific individual-game analysis playbooks covering all 36 categories, including pre-match checks, market approaches, live-game context and no-play conditions.
 - No-vig market comparison with fair prices, probability edge and expected return per unit stake; uncalibrated/limited-evidence models are explicitly restricted to research-only analysis.
+- The Odds API v4 adapter for active sport keys and current H2H prices, encrypted API-key settings, exact event matching, bookmaker site icons/homepage links, and per-platform hypothetical gross-return/net-profit calculations.
+- Bookmaker quote cards only show operators returned for the exact selected event and market; quote timestamps and stale warnings are displayed. PNG operator access/authorization remains unverified and the app never places a wager.
 
 Historical results ingestion from providers, persistence, team alias mapping, fixture-to-Prediction-Lab UI wiring, recency weighting and backtesting remain integration milestones. The app must not imply historical data are already connected to the dashboard.
 
