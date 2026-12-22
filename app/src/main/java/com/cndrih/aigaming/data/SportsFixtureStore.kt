@@ -127,6 +127,52 @@ class SportsFixtureStore(context: Context) : SQLiteOpenHelper(
         return fixtureCount
     }
 
+    /** Returns active live fixtures plus scheduled fixtures without admitting finished events. */
+    fun currentAndUpcoming(
+        nowEpochMs: Long = System.currentTimeMillis(),
+        limit: Int = 500
+    ): List<StoredSportsFixture> {
+        require(limit in 1..1000) { "Fixture limit must be between 1 and 1000." }
+        val activeStatus = """
+            lower(f.status) LIKE '%live%'
+            OR lower(f.status) LIKE '%in-play%'
+            OR lower(f.status) LIKE '%in play%'
+            OR lower(f.status) LIKE '%in_progress%'
+            OR lower(f.status) LIKE '%in progress%'
+            OR lower(f.status) IN ('ht', 'halftime', 'half-time', '1st half', '2nd half', 'extra time', 'penalties')
+        """.trimIndent()
+        val sql = """
+            SELECT f.*,
+                (SELECT COUNT(*) FROM $ODDS o
+                 WHERE o.provider_id = f.provider_id AND o.fixture_id = f.fixture_id) AS odds_count
+            FROM $FIXTURES f
+            WHERE ($activeStatus OR f.start_at >= ?)
+              AND lower(f.status) NOT IN ('finished', 'final', 'cancelled', 'canceled', 'abandoned')
+            ORDER BY f.start_at ASC
+            LIMIT ?
+        """.trimIndent()
+        val fixtures = mutableListOf<StoredSportsFixture>()
+        readableDatabase.rawQuery(sql, arrayOf(nowEpochMs.toString(), limit.toString())).use { cursor ->
+            while (cursor.moveToNext()) {
+                fixtures += StoredSportsFixture(
+                    providerId = cursor.getString(cursor.getColumnIndexOrThrow("provider_id")),
+                    providerName = cursor.getString(cursor.getColumnIndexOrThrow("provider_name")),
+                    fixtureId = cursor.getString(cursor.getColumnIndexOrThrow("fixture_id")),
+                    sport = cursor.getString(cursor.getColumnIndexOrThrow("sport")),
+                    competition = cursor.getString(cursor.getColumnIndexOrThrow("competition")),
+                    homeTeam = cursor.getString(cursor.getColumnIndexOrThrow("home_team")),
+                    awayTeam = cursor.getString(cursor.getColumnIndexOrThrow("away_team")),
+                    startAtEpochMs = cursor.getLong(cursor.getColumnIndexOrThrow("start_at")),
+                    status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
+                    sourceUpdatedAtEpochMs = cursor.getLong(cursor.getColumnIndexOrThrow("source_updated_at")),
+                    retrievedAtEpochMs = cursor.getLong(cursor.getColumnIndexOrThrow("retrieved_at")),
+                    oddsCount = cursor.getInt(cursor.getColumnIndexOrThrow("odds_count"))
+                )
+            }
+        }
+        return fixtures
+    }
+
     fun upcoming(nowEpochMs: Long = System.currentTimeMillis(), limit: Int = 100): List<StoredSportsFixture> {
         require(limit in 1..1000) { "Fixture limit must be between 1 and 1000." }
         val sql = """
