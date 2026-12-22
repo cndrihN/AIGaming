@@ -1,6 +1,6 @@
 # AIGaming — Sports Intelligence for Android
 
-A native Android sports research and prediction companion. AIGaming combines permitted sports-data feeds, transparent statistical baselines, odds context and configurable OpenAI-compatible models to produce probability estimates—not guarantees.
+A native Android multi-sport research and prediction companion covering the complete 36-category bet365 list supplied for this project. AIGaming combines permitted sports-data feeds, transparent statistical baselines, odds context and configurable OpenAI-compatible models to produce probability estimates—not guarantees.
 
 ## Product principles
 - Evidence first: display source, timestamps, freshness, sample sizes and missing-data warnings.
@@ -19,6 +19,7 @@ A native Android sports research and prediction companion. AIGaming combines per
 ## Implemented foundation
 - Fixture dashboard with clearly labelled demo fixtures and configurable normalized sports-feed profiles.
 - Local fixture/odds cache and prediction history.
+- Ordered 36-category SportRegistry with sport-specific model-family routing, market metadata and explicit implementation readiness. UEFA Champions League is a football competition filter.
 - Poisson football scoreline baseline for 1X2, totals, BTTS and likely scorelines.
 - HistoricalFootballMatch, FootballHistoryAggregator, FootballStrengthEstimator and FootballPredictionInputFactory: a pure, tested domain pipeline from completed results to venue-specific xG and Poisson input.
 - OpenAI-compatible Chat Completions client and encrypted API-key storage.
@@ -32,7 +33,7 @@ Historical results ingestion from providers, persistence, team alias mapping, fi
 3. Fixture selection workflow that syncs relevant history and automatically generates xG from the tested domain pipeline.
 4. Walk-forward backtesting, calibration, log loss and bookmaker-implied benchmarks.
 5. Provider-specific licensed adapters for fixtures, results, odds, lineups and injuries.
-6. Separate sport-specific models for basketball, tennis, cricket, rugby and other sports.
+6. Implement independently validated sport-specific models for all registry categories. The current registry describes model families and feature approaches; only the football statistical baseline is implemented today.
 7. Odds movement, cross-bookmaker comparison and market-value analysis.
 8. Multiple named AI provider profiles, selection, connection testing and failover.
 9. Live match centre, event updates and user-configurable notifications.
