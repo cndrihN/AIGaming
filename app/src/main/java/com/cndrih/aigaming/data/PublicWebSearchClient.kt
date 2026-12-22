@@ -32,6 +32,13 @@ class PublicWebSearchClient(
         .followRedirects(true)
         .build()
 ) {
+    private val pageHttp = http.newBuilder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
     suspend fun search(query: String, freshness: String? = null): List<SportsWebSource> =
         withContext(Dispatchers.IO) {
             require(query.isNotBlank() && query.length <= 600) {
@@ -67,8 +74,10 @@ class PublicWebSearchClient(
                 if (rows.isEmpty()) {
                     throw IllegalStateException("Public web search returned no readable results. Try again later.")
                 }
-                rows.distinctBy { it.url }.take(8).map { source ->
-                    val pageText = fetchPublicPageText(source.url)
+                rows.distinctBy { it.url }.take(8).mapIndexed { index, source ->
+                    // Snippets remain available for all eight sources; only the two best
+                    // results receive a bounded public-page text fetch.
+                    val pageText = if (index < 2) fetchPublicPageText(source.url) else null
                     if (pageText.isNullOrBlank()) source
                     else source.copy(snippets = (source.snippets + pageText).distinct().take(3))
                 }
@@ -83,7 +92,7 @@ class PublicWebSearchClient(
             .header("User-Agent", "AIGaming-Android/1.0 (public sports research)")
             .get()
             .build()
-        http.newCall(request).execute().use { response ->
+        pageHttp.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@use null
             val contentType = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
             if (!contentType.contains("text/html") && !contentType.contains("application/xhtml")) return@use null
