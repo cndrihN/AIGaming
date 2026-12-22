@@ -91,4 +91,20 @@ object SportPredictionRouter {
         }
         return RugbyUnionPredictionEngine.predict(input, totalPointsLine)
     }
+    fun predictAdditionalTeamSport(sportId: String, input: TeamSportRateInput, overLine: Double? = null): TeamSportRateResult {
+        val expected = when (sportId) {
+            "bandy" -> TeamSportCode.BANDY
+            "handball" -> TeamSportCode.HANDBALL
+            "ice-hockey" -> TeamSportCode.ICE_HOCKEY
+            "floorball" -> TeamSportCode.FLOORBALL
+            "futsal" -> TeamSportCode.FUTSAL
+            "lacrosse" -> TeamSportCode.LACROSSE
+            "water-polo" -> TeamSportCode.WATER_POLO
+            else -> throw IllegalArgumentException("No additional team-sport baseline for " + sportId)
+        }
+        val definition = SportRegistry.requireById(sportId)
+        require(definition.categoryType == SportCategoryType.SPORT && definition.availability == ModelAvailability.TEAM_SPORT_RATE_BASELINE)
+        require(input.sport == expected) { "Input sport does not match route " + sportId }
+        return TeamSportRateEngine.predict(input, overLine)
+    }
 }
