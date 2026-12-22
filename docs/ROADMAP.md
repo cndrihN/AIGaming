@@ -13,6 +13,10 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 - No-vig market comparison and expected-return calculation, gated by evidence quality and an explicit model-calibration status. Current app inputs are not independently verified, and the model is not calibration-approved.
 - Configurable OpenAI-compatible API settings and encrypted local API-key storage.
 - Initial The Odds API v4 H2H adapter, sport-key discovery, encrypted odds-feed credential storage, exact event matching, response-driven bookmaker cards and hypothetical payout calculation. Current feed coverage and PNG operator availability are not the same thing.
+- Added an HTTPS licensed-history gateway client with explicit historical-results and app-display entitlement checks; upstream Sportradar/SportsDataIO credentials remain server-side.
+- Added deterministic participant/competition alias resolution using provider IDs and normalized exact aliases; ambiguous and unknown identities are excluded from model identity.
+- Added verified finished-event ingestion, canonical event/result persistence and a football mapper that emits only fully resolved scorelines into the existing Poisson history input contract.
+- Added optional currencyapi.com integration and Settings controls for hourly, 15-minute or 60-second plan cadence, encrypted API-key storage and daily ExchangeRate-API fallback. A paid subscription is not assumed.
 
 ## Milestones
 
