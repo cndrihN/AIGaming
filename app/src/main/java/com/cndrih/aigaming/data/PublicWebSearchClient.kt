@@ -1,5 +1,6 @@
 package com.cndrih.aigaming.data
 
+import android.text.Html
 import android.util.Xml
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -65,9 +66,39 @@ class PublicWebSearchClient(
                 if (rows.isEmpty()) {
                     throw IllegalStateException("Public web search returned no readable results. Try again later.")
                 }
-                rows.distinctBy { it.url }.take(8)
+                rows.distinctBy { it.url }.take(8).map { source ->
+                    val pageText = fetchPublicPageText(source.url)
+                    if (pageText.isNullOrBlank()) source
+                    else source.copy(snippets = (source.snippets + pageText).distinct().take(3))
+                }
             }
         }
+
+    /** Fetches ordinary public HTML result pages; blocked or non-HTML pages remain snippet-only. */
+    private fun fetchPublicPageText(url: String): String? = runCatching {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "text/html,application/xhtml+xml;q=0.9")
+            .header("User-Agent", "AIGaming-Android/1.0 (public sports research)")
+            .get()
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val contentType = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
+            if (!contentType.contains("text/html") && !contentType.contains("application/xhtml")) return@use null
+            val html = response.body?.string()?.take(500_000).orEmpty()
+            if (html.isBlank()) return@use null
+            val mainText = html
+                .replace(Regex("(?is)<script[^>]*>.*?</script>"), " ")
+                .replace(Regex("(?is)<style[^>]*>.*?</style>"), " ")
+                .replace(Regex("(?is)<noscript[^>]*>.*?</noscript>"), " ")
+            Html.fromHtml(mainText, Html.FROM_HTML_MODE_COMPACT).toString()
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .take(6000)
+                .takeIf { it.length > 80 }
+        }
+    }.getOrNull()
 
     private fun parseRss(xml: String): List<SportsWebSource> {
         val parser = Xml.newPullParser()
