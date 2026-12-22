@@ -67,6 +67,19 @@ class FootballStrengthEstimatorTest {
     }
 
     @Test
+    fun zeroLeagueScoringRateUsesNeutralStrengthWithoutDivisionByZero() {
+        val estimate = FootballStrengthEstimator.estimate(
+            homeTeamHomeStats = TeamVenueStats(1, 1, 0),
+            awayTeamAwayStats = TeamVenueStats(1, 0, 1),
+            league = LeagueScoringBaseline(homeGoalsPerMatch = 1.0, awayGoalsPerMatch = 0.0)
+        )
+        assertTrue(estimate.homeExpectedGoals.isFinite())
+        assertTrue(estimate.awayExpectedGoals.isFinite())
+        assertEquals(0.0, estimate.awayExpectedGoals, 1e-12)
+        assertEquals(EvidenceQuality.LIMITED, estimate.evidenceQuality)
+    }
+
+    @Test
     fun staleDataCannotBeMarkedGood() {
         val estimate = FootballStrengthEstimator.estimate(
             TeamVenueStats(12, 18, 14),
