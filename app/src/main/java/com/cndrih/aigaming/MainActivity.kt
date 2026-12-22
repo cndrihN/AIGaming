@@ -1496,6 +1496,11 @@ private fun InsightsScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onDarkModeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        runCatching { SecureApiKeyStore(context.applicationContext).clear("currencyapi") }
+        context.getSharedPreferences("fx_provider_settings", Context.MODE_PRIVATE).edit().clear().apply()
+        context.getSharedPreferences("currency_rate_cache", Context.MODE_PRIVATE).edit().clear().apply()
+    }
     val prefs = remember { context.getSharedPreferences("provider_settings", android.content.Context.MODE_PRIVATE) }
     val aiProfileStore = remember { AiProviderProfileStore(context.applicationContext).also { it.ensureLegacyProfile() } }
     var aiProfiles by remember { mutableStateOf(aiProfileStore.listProfiles()) }
