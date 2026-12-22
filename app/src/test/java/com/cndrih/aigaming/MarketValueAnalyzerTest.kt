@@ -45,7 +45,7 @@ class MarketValueAnalyzerTest {
 
     @Test fun identifiesNoPositiveExpectedReturn() {
         val report = MarketValueAnalyzer.analyze(
-            listOf(MarketOutcomeQuote("A", 1.5), MarketOutcomeQuote("B", 2.8)),
+            listOf(MarketOutcomeQuote("A", 1.5), MarketOutcomeQuote("B", 1.4)),
             listOf(0.4, 0.6),
             EvidenceQuality.GOOD,
             modelCalibrationVerified = true
