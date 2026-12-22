@@ -22,6 +22,10 @@ import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.cndrih.aigaming.data.AiProviderConfig
+import com.cndrih.aigaming.data.OpenAiCompatibleClient
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -309,6 +313,8 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
     var apiKey by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("No changes saved in this session.") }
     var showKey by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -341,6 +347,29 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                         trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Hide" else "Show") } },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    OutlinedButton(
+                        enabled = !testing,
+                        onClick = {
+                            scope.launch {
+                                testing = true
+                                status = "Testing provider connection…"
+                                try {
+                                    val secret = apiKey.takeIf { it.isNotBlank() } ?: SecureApiKeyStore(context).read().orEmpty()
+                                    val result = OpenAiCompatibleClient().complete(
+                                        AiProviderConfig(baseUrl.trim().trimEnd('/'), model.trim(), secret),
+                                        "You are a connection test. Reply briefly.",
+                                        "Reply with exactly: AIGaming connection successful"
+                                    )
+                                    status = "Connection successful: " + (result.model ?: model)
+                                } catch (error: Exception) {
+                                    status = "Connection failed: " + (error.message ?: error.javaClass.simpleName)
+                                } finally {
+                                    testing = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (testing) "Testing…" else "Test connection") }
                     Button(
                         onClick = {
                             val normalized = baseUrl.trim().trimEnd('/')
