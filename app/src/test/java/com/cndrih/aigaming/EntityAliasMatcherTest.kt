@@ -1,6 +1,6 @@
 package com.cndrih.aigaming
 
-import com.cndrih.aigaming.data.LicensedHistoricalEvent
+import com.cndrih.aigaming.domain.LicensedHistoricalEvent
 import com.cndrih.aigaming.domain.AliasEntityType
 import com.cndrih.aigaming.domain.AliasResolution
 import com.cndrih.aigaming.domain.CanonicalEventResult
