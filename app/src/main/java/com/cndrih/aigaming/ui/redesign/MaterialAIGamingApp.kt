@@ -58,6 +58,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -260,7 +261,8 @@ fun MaterialAIGamingApp() {
                 if (!showAnalysis && !showSettings) {
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 0.dp
                     ) {
                         PrimaryDestination.entries.forEach { item ->
                             NavigationBarItem(
@@ -275,7 +277,14 @@ fun MaterialAIGamingApp() {
                                 },
                                 icon = { Icon(item.icon, contentDescription = item.label) },
                                 label = { Text(item.label, maxLines = 1) },
-                                alwaysShowLabel = true
+                                alwaysShowLabel = true,
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Color(0xFF008A3E),
+                                    selectedTextColor = Color(0xFF008A3E),
+                                    indicatorColor = Color(0xFFD0F8D8),
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             )
                         }
                     }
