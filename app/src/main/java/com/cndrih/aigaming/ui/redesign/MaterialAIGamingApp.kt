@@ -437,6 +437,7 @@ fun MaterialAIGamingApp() {
                     refreshMessage = refreshMessage,
                     refreshIsError = refreshIsError,
                     searchQuery = searchQuery,
+                    onRefresh = { refreshSportsData(commonSportIds) },
                     onFixtureClick = {
                         selectedFixture = it
                         selectedPrediction = null
@@ -862,6 +863,7 @@ private fun PredictionsFeedScreen(
     refreshMessage: String,
     refreshIsError: Boolean,
     searchQuery: String,
+    onRefresh: () -> Unit,
     onFixtureClick: (StoredSportsFixture) -> Unit,
     onPredictionClick: (PredictionRecord) -> Unit
 ) {
@@ -891,7 +893,7 @@ private fun PredictionsFeedScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            if (refreshMessage.isNotBlank()) RefreshStatusCard(refreshMessage, refreshIsError) {}
+            if (refreshMessage.isNotBlank()) RefreshStatusCard(refreshMessage, refreshIsError, onRefresh)
             Text(
                 "Predictions based on AI-extracted evidence and the saved sport-aware model runs.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -916,7 +918,7 @@ private fun PredictionsFeedScreen(
                     title = "No evidence-backed predictions for " + period.lowercase(Locale.getDefault()),
                     body = "The app needs a verified upcoming fixture and at least five sourced recent results for each participant before saving a model run. No demo percentages are shown.",
                     action = "Refresh",
-                    onAction = { }
+                    onAction = onRefresh
                 )
             }
         } else if (predictedFixtures.isEmpty()) {
