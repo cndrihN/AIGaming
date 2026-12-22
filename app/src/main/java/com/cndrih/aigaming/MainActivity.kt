@@ -529,7 +529,16 @@ private fun formatPercent(value: Double): String =
 
 @Composable
 private fun InsightsScreen(modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val context = LocalContext.current
+    val records = remember { PredictionHistoryStore(context.applicationContext).recent(1000) }
+    val metrics = remember(records) { PredictionMetrics.from(records) }
+    val settledCount = metrics.settledCount
+
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         item {
             Text("Performance centre", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("A transparent record of what the model gets right—and wrong.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -537,11 +546,34 @@ private fun InsightsScreen(modifier: Modifier = Modifier) {
         item {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("TRACKING STARTS AFTER SETTLEMENT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("No historical performance claimed", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Accuracy, Brier score, log loss, calibration and sample size will be calculated from timestamped predictions and verified results—not promotional win-rate claims.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("VERIFIED OUTCOME TRACKING", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("$settledCount settled scenarios", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (metrics.accuracy == null) "Accuracy: not available until outcomes are recorded"
+                        else "Accuracy: ${formatPercent(metrics.accuracy)}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        if (metrics.brierScore == null) "Brier score: not available yet"
+                        else "Multiclass Brier score: ${String.format(java.util.Locale.US, "%.3f", metrics.brierScore)}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Metrics use settled records from this device only. Accuracy is the share of settled outcomes whose most-probable 1X2 result was correct. Brier score is the multiclass squared-probability error; lower is better.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
+        }
+        item {
+            Text("Recent scenarios", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (records.isEmpty()) {
+                Text("No saved scenarios yet. Generate one in Prediction Lab.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        items(records.take(10)) { record ->
+            PredictionHistoryCard(record = record, onSettle = {})
         }
     }
 }
