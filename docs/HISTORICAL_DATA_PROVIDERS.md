@@ -34,6 +34,15 @@ Required response shape:
     "historicalResults": true,
     "appDisplay": true
   },
+  "coverage": {
+    "active": true,
+    "sportId": "football",
+    "competitionIds": ["competition-id"],
+    "fromEpochMs": 1780000000000,
+    "toEpochMs": 1800000000000,
+    "historicalResults": true,
+    "appDisplay": true
+  },
   "events": [{
     "event": {
       "eventId": "canonical-event-id",
@@ -62,7 +71,7 @@ Required response shape:
 }
 ```
 
-Only finished events and finished results are admitted to the historical snapshot. Result participants must belong to the event. Invalid or incomplete records are rejected. The gateway must only assert licence flags when the active contract actually grants those rights.
+Only finished events and finished results are admitted to the historical snapshot. Result participants must belong to the event. Invalid or incomplete records are rejected. The gateway must only assert licence flags when the active contract actually grants those rights. The Android client also requires an active coverage object that explicitly includes the requested sport, competition and complete requested date range, with both historical-results and in-app-display rights. Missing or partial coverage fails closed.
 
 ## Alias matching
 
@@ -74,8 +83,9 @@ Participant and competition aliases are exact after Unicode/diacritic, case and 
 2. Normalize provider participants and competition IDs through the alias registry.
 3. Reject unresolved or ambiguous identities from model feature aggregation.
 4. Persist source-attributed event/result snapshots.
-5. Feed only verified, finished football matches into the existing competition/season/venue-aware Poisson history aggregator. Other sport families require their own result-to-feature adapters and settlement logic.
-6. Save the exact event IDs and source snapshot used by each prediction for reproducibility.
+5. Preserve all provider-verified sports events/results in the canonical event store. Exact participant and competition alias resolution creates source-attributed, freshness-stamped generic verified records for multi-sport analysis.
+6. Feed only verified, finished football matches into the existing competition/season/venue-aware Poisson history aggregator. Other sport families require their own sport-specific result-to-feature adapters and settlement logic; the new generic mapper is not itself a calibrated model.
+7. Save the exact event IDs and source snapshot used by each prediction for reproducibility.
 
 ## Operational controls
 
