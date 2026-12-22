@@ -476,9 +476,14 @@ class AiSportsResearchAgent(
 
     private suspend fun requestModel(config: AiProviderConfig, messages: JSONArray, enableTools: Boolean): JSONObject =
         withContext(Dispatchers.IO) {
-            require(config.apiKey.isNotBlank()) { "Save an API key for the active AI model in Settings." }
+            require(config.apiKey.isNotBlank()) { "Save an API key in AI Settings." }
             val base = config.baseUrl.trim().trimEnd('/')
-            require(base.startsWith("https://") || base.startsWith("http://10.0.2.2")) { "Remote AI endpoints must use HTTPS." }
+            val endpoint = base.toHttpUrlOrNull()
+            require(endpoint != null && (
+                endpoint.scheme == "https" || (endpoint.scheme == "http" && endpoint.host == "10.0.2.2")
+            )) {
+                "AI endpoints must use HTTPS. Only the exact Android emulator host 10.0.2.2 is allowed over HTTP."
+            }
             val payload = JSONObject().put("model", config.model).put("messages", messages)
                 .put("temperature", 0.1).put("max_tokens", 2200)
             if (enableTools) {
