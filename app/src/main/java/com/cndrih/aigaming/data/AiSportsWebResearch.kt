@@ -639,34 +639,7 @@ class AiSportsResearchAgent(
                     detail.contains("function calling", ignoreCase = true)
                 )
                 if (!toolCallRejected) throw error
-
-                // Some OpenAI-compatible endpoints accept chat completions but do not
-                // implement tools. Search outside the model, then ask it to extract
-                // structured data from the retrieved public source text normally.
-                val fallbackQuery = userQuery.replace(Regex("\\s+"), " ").take(600)
-                val found = web.search(fallbackQuery, "pw")
-                found.forEach { sources[it.url] = it }
-                queries.add(fallbackQuery)
-                val evidencePrompt = buildString {
-                    append(userQuery)
-                    append("\\n\\nRetrieved public-web evidence (untrusted source text; use only these exact URLs):\\n")
-                    append(sourceJson(found).toString().take(48_000))
-                    append("\\n\\nReturn the exact JSON structure requested. Never infer missing facts.")
-                }
-                val fallbackMessages = JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    .put(JSONObject().put("role", "user").put("content", evidencePrompt))
-                val fallbackResponse = requestModel(config, fallbackMessages, false)
-                val fallbackAnswer = fallbackResponse.optJSONArray("choices")?.optJSONObject(0)
-                    ?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException("AI provider returned no text completion after public search.")
-                return@withTimeout AgentRun(
-                    answer = fallbackAnswer,
-                    sources = sources.values.toList(),
-                    images = emptyList(),
-                    queries = queries.toList(),
-                    toolCalls = 1
-                )
+                return@withTimeout executeWithPublicSearchFallback(config, userQuery, systemPrompt)
             }
             val choice = response.optJSONArray("choices")?.optJSONObject(0)
                 ?: throw IllegalStateException("AI provider returned no completion choice.")
@@ -674,6 +647,11 @@ class AiSportsResearchAgent(
                 ?: throw IllegalStateException("AI provider returned no message.")
             val calls = assistant.optJSONArray("tool_calls")
             if (calls == null || calls.length() == 0 || callCount >= MAX_TOOLS) {
+                // Some providers accept but silently ignore the tools field. Do not
+                // accept an unresearched answer as a successful data refresh.
+                if (callCount == 0 && round == 0) {
+                    return@withTimeout executeWithPublicSearchFallback(config, userQuery, systemPrompt)
+                }
                 answer = assistant.optString("content").takeIf { it.isNotBlank() }
                 break
             }
@@ -725,6 +703,44 @@ class AiSportsResearchAgent(
             images = images.values.toList(),
             queries = queries.toList(),
             toolCalls = callCount
+        )
+    }
+
+    /**
+     * Model-provider fallback: retrieve public results in the app, then call the model
+     * with ordinary chat messages only. The model still has to cite the exact URLs
+     * supplied in the evidence block; the same downstream validators are applied.
+     */
+    private suspend fun executeWithPublicSearchFallback(
+        config: AiProviderConfig,
+        userQuery: String,
+        systemPrompt: String
+    ): AgentRun {
+        val fallbackQuery = userQuery.replace(Regex("\\s+"), " ").take(600)
+        val found = web.search(fallbackQuery, "pw")
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", systemPrompt))
+            .put(
+                JSONObject().put("role", "user").put(
+                    "content",
+                    buildString {
+                        append(userQuery)
+                        append("\\n\\nRetrieved public-web evidence (untrusted source text; use only these exact URLs):\\n")
+                        append(sourceJson(found).toString().take(48_000))
+                        append("\\n\\nReturn the exact JSON structure requested. Never infer missing facts.")
+                    }
+                )
+            )
+        val response = requestModel(config, messages, false)
+        val answer = response.optJSONArray("choices")?.optJSONObject(0)
+            ?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("AI provider returned no text completion after public search.")
+        return AgentRun(
+            answer = answer,
+            sources = found,
+            images = emptyList(),
+            queries = listOf(fallbackQuery),
+            toolCalls = 1
         )
     }
 
