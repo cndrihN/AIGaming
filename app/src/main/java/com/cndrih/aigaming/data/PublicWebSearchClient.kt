@@ -133,7 +133,7 @@ class PublicWebSearchClient(
             host.startsWith("127.") || host.startsWith("10.") ||
             host.startsWith("192.168.") || host == "0.0.0.0" ||
             host.startsWith("169.254.") ||
-            (host.startsWith("172.") && host.substringAfter("172.").substringBefore('.').toIntOrNull() in 16..31)
+            (host.startsWith("172.") && (host.substringAfter("172.").substringBefore('.').toIntOrNull()?.let { it in 16..31 } == true))
         ) return null
         // Bing occasionally wraps destination URLs in its own click-through endpoint.
         val destination = url.queryParameter("u")
