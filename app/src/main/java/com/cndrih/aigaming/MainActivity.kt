@@ -96,6 +96,7 @@ import com.cndrih.aigaming.data.OddsApiEventMapper
 import com.cndrih.aigaming.data.OddsApiSportsFeedMapper
 import com.cndrih.aigaming.data.VerifiedSportHistoryStore
 import com.cndrih.aigaming.ui.theme.AIGamingTheme
+import com.cndrih.aigaming.ui.redesign.MaterialAIGamingApp
 import com.cndrih.aigaming.ui.theme.GreenPrimary
 
 class MainActivity : ComponentActivity() {
@@ -113,10 +114,27 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AIGamingRoot() {
     var useLab by rememberSaveable { mutableStateOf(false) }
+    var initialFixture by remember { mutableStateOf<StoredSportsFixture?>(null) }
+    var openSettingsOnLaunch by remember { mutableStateOf(false) }
+
     if (useLab) {
-        AIGamingApp(onOpenSportsbook = { useLab = false })
+        AIGamingApp(
+            initialFixture = initialFixture,
+            showSettingsOnLaunch = openSettingsOnLaunch,
+            onOpenSportsbook = {
+                useLab = false
+                initialFixture = null
+                openSettingsOnLaunch = false
+            }
+        )
     } else {
-        com.cndrih.aigaming.ui.sportsbook.SbApp(onOpenLab = { useLab = true })
+        com.cndrih.aigaming.ui.redesign.MaterialAIGamingApp(
+            onOpenLab = { fixture, openSettings ->
+                initialFixture = fixture
+                openSettingsOnLaunch = openSettings
+                useLab = true
+            }
+        )
     }
 }
 
@@ -142,11 +160,36 @@ private val previewFixtures = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AIGamingApp(onOpenSportsbook: () -> Unit = {}) {
-    var selectedTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
-    var darkMode by rememberSaveable { mutableStateOf(true) }
+private fun AIGamingApp(
+    initialFixture: StoredSportsFixture? = null,
+    showSettingsOnLaunch: Boolean = false,
+    onOpenSportsbook: () -> Unit = {}
+) {
+    val localContext = LocalContext.current
+    val themePreferences = remember(localContext) {
+        localContext.getSharedPreferences("aigaming_preferences", Context.MODE_PRIVATE)
+    }
+    val initialThemeMode = themePreferences.getString("theme_mode", "SYSTEM") ?: "SYSTEM"
+    var selectedTab by rememberSaveable(initialFixture?.fixtureId, showSettingsOnLaunch) {
+        mutableStateOf(
+            when {
+                showSettingsOnLaunch -> AppTab.SETTINGS
+                initialFixture != null -> AppTab.PREDICT
+                else -> AppTab.HOME
+            }
+        )
+    }
+    var darkMode by rememberSaveable {
+        mutableStateOf(
+            when (initialThemeMode) {
+                "DARK" -> true
+                "LIGHT" -> false
+                else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+        )
+    }
     var refreshToken by remember { mutableIntStateOf(0) }
-    var selectedFixture by remember { mutableStateOf<StoredSportsFixture?>(null) }
+    var selectedFixture by remember(initialFixture) { mutableStateOf(initialFixture) }
 
     AIGamingTheme(darkTheme = darkMode) {
         Scaffold(
@@ -154,8 +197,7 @@ private fun AIGamingApp(onOpenSportsbook: () -> Unit = {}) {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("AIGAMING", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
-                            Text("SPORTS INTELLIGENCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text("AIGaming", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                     },
                     actions = {
@@ -200,7 +242,10 @@ private fun AIGamingApp(onOpenSportsbook: () -> Unit = {}) {
                 AppTab.SETTINGS -> SettingsScreen(
                     modifier = Modifier.padding(padding),
                     darkMode = darkMode,
-                    onDarkModeChange = { darkMode = it }
+                    onDarkModeChange = {
+                        darkMode = it
+                        themePreferences.edit().putString("theme_mode", if (it) "DARK" else "LIGHT").apply()
+                    }
                 )
             }
         }
@@ -1913,11 +1958,6 @@ private fun VerifiedSportResultsSection() {
 @Composable
 private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onDarkModeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
-        runCatching { SecureApiKeyStore(context.applicationContext).clear("currencyapi") }
-        context.getSharedPreferences("fx_provider_settings", Context.MODE_PRIVATE).edit().clear().apply()
-        context.getSharedPreferences("currency_rate_cache", Context.MODE_PRIVATE).edit().clear().apply()
-    }
     val prefs = remember { context.getSharedPreferences("provider_settings", android.content.Context.MODE_PRIVATE) }
     val aiProfileStore = remember { AiProviderProfileStore(context.applicationContext).also { it.ensureLegacyProfile() } }
     var aiProfiles by remember { mutableStateOf(aiProfileStore.listProfiles()) }
