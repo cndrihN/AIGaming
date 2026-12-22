@@ -1,0 +1,378 @@
+package com.cndrih.aigaming
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.cndrih.aigaming.data.SecureApiKeyStore
+import com.cndrih.aigaming.ui.theme.AIGamingTheme
+import com.cndrih.aigaming.ui.theme.GreenPrimary
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { AIGamingApp() }
+    }
+}
+
+private enum class AppTab(val label: String) {
+    HOME("Home"), PREDICT("Predict"), INSIGHTS("Insights"), SETTINGS("Settings")
+}
+
+private data class FixturePreview(
+    val competition: String,
+    val home: String,
+    val away: String,
+    val kickoff: String,
+    val homeOdds: String,
+    val drawOdds: String,
+    val awayOdds: String
+)
+
+private val previewFixtures = listOf(
+    FixturePreview("Premier League · Sample", "Arsenal", "Chelsea", "Today · 20:00", "1.92", "3.55", "4.10"),
+    FixturePreview("La Liga · Sample", "Barcelona", "Sevilla", "Today · 22:30", "1.48", "4.40", "6.20"),
+    FixturePreview("Serie A · Sample", "Inter", "Roma", "Tomorrow · 06:45", "1.75", "3.60", "4.80")
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AIGamingApp() {
+    var selectedTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
+    var darkMode by rememberSaveable { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshToken by remember { mutableIntStateOf(0) }
+
+    AIGamingTheme(darkTheme = darkMode) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("AIGAMING", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                            Text("SPORTS INTELLIGENCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            refreshing = true
+                            refreshToken++
+                            refreshing = false
+                        }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh") }
+                    }
+                )
+            },
+            bottomBar = {
+                NavigationBar {
+                    AppTab.entries.forEach { tab ->
+                        val icon = when (tab) {
+                            AppTab.HOME -> Icons.Default.Home
+                            AppTab.PREDICT -> Icons.Default.AutoAwesome
+                            AppTab.INSIGHTS -> Icons.Default.Analytics
+                            AppTab.SETTINGS -> Icons.Default.Settings
+                        }
+                        NavigationBarItem(
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
+                            icon = { Icon(icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            when (selectedTab) {
+                AppTab.HOME -> DashboardScreen(Modifier.padding(padding), refreshing, { refreshing = it }, refreshToken)
+                AppTab.PREDICT -> PredictionsScreen(Modifier.padding(padding))
+                AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding))
+                AppTab.SETTINGS -> SettingsScreen(
+                    modifier = Modifier.padding(padding),
+                    darkMode = darkMode,
+                    onDarkModeChange = { darkMode = it }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DashboardScreen(
+    modifier: Modifier = Modifier,
+    refreshing: Boolean,
+    onRefreshing: (Boolean) -> Unit,
+    refreshToken: Int
+) {
+    var sport by rememberSaveable { mutableStateOf("Football") }
+    val sports = listOf("Football", "Basketball", "Tennis", "Rugby", "Cricket")
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            onRefreshing(true)
+            onRefreshing(false)
+        },
+        modifier = modifier.fillMaxSize()
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        Text("Good matchday", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("Research the numbers. Understand the risk.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                        Icon(Icons.Default.Bolt, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(12.dp).size(26.dp))
+                    }
+                }
+            }
+            item { HeroInsightCard() }
+            item {
+                Text("SPORTS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    items(sports) { item ->
+                        FilterChip(selected = sport == item, onClick = { sport = item }, label = { Text(item) })
+                    }
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Featured fixtures", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("SAMPLE DATA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                }
+            }
+            items(previewFixtures) { fixture -> FixtureCard(fixture) }
+            item {
+                Text(
+                    "Odds and fixtures shown here are illustrative preview data, not live bookmaker prices. Connect a permitted sports-data provider in a future setup step.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroInsightCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        shape = RoundedCornerShape(24.dp)
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text("AI MATCH CENTRE", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                AssistChip(onClick = {}, label = { Text("Preview") })
+            }
+            Text("Make every match make sense.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Blend form, matchup context and market movement into transparent probability estimates.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SuggestionPill("Form analysis")
+                SuggestionPill("Odds value")
+                SuggestionPill("AI insights")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionPill(label: String) {
+    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f), shape = RoundedCornerShape(50)) {
+        Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun FixtureCard(fixture: FixturePreview) {
+    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(fixture.competition, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(fixture.kickoff, style = MaterialTheme.typography.labelMedium)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(fixture.home, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(fixture.away, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                Icon(Icons.Default.SportsSoccer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OddsChip("1", fixture.homeOdds, Modifier.weight(1f))
+                OddsChip("X", fixture.drawOdds, Modifier.weight(1f))
+                OddsChip("2", fixture.awayOdds, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun OddsChip(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun PredictionsScreen(modifier: Modifier = Modifier) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("Prediction lab", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Evidence-led estimates with visible uncertainty.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("ANALYSIS WORKFLOW", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    listOf("1. Select a fixture and market", "2. Validate team and market data", "3. Calculate a statistical baseline", "4. Add optional AI explanation", "5. Track the result and calibration").forEach {
+                        Text(it, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Casino, null, tint = MaterialTheme.colorScheme.primary)
+                    Text("No live predictions yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Connect a licensed sports-data source and configure an AI provider to generate evidence-backed analysis. No pick is guaranteed.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InsightsScreen(modifier: Modifier = Modifier) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("Performance centre", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("A transparent record of what the model gets right—and wrong.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("TRACKING STARTS AFTER SETTLEMENT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("No historical performance claimed", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Accuracy, Brier score, log loss, calibration and sample size will be calculated from timestamped predictions and verified results—not promotional win-rate claims.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onDarkModeChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("provider_settings", android.content.Context.MODE_PRIVATE) }
+    var providerName by remember { mutableStateOf(prefs.getString("provider_name", "My AI provider") ?: "My AI provider") }
+    var baseUrl by remember { mutableStateOf(prefs.getString("base_url", "https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
+    var model by remember { mutableStateOf(prefs.getString("model", "gpt-4.1-mini") ?: "gpt-4.1-mini") }
+    var apiKey by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("No changes saved in this session.") }
+    var showKey by remember { mutableStateOf(false) }
+
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Personalize your intelligence workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("APPEARANCE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Dark theme")
+                        Switch(checked = darkMode, onCheckedChange = onDarkModeChange)
+                    }
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("OPENAI-COMPATIBLE MODEL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    OutlinedTextField(providerName, { providerName = it }, label = { Text("Provider name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("API base URL") }, supportingText = { Text("Example: https://api.openai.com/v1") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(model, { model = it }, label = { Text("Model ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        apiKey, { apiKey = it },
+                        label = { Text("API key (leave blank to keep current key)") },
+                        singleLine = true,
+                        visualTransformation = if (showKey) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Hide" else "Show") } },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val normalized = baseUrl.trim().trimEnd('/')
+                            if (!normalized.startsWith("https://") && !normalized.startsWith("http://10.0.2.2")) {
+                                status = "Use HTTPS for remote providers. HTTP is limited to Android emulator localhost."
+                            } else if (model.isBlank() || normalized.isBlank()) {
+                                status = "Base URL and model ID are required."
+                            } else {
+                                prefs.edit().putString("provider_name", providerName).putString("base_url", normalized).putString("model", model.trim()).apply()
+                                try {
+                                    if (apiKey.isNotBlank()) SecureApiKeyStore(context).save(apiKey.trim())
+                                    apiKey = ""
+                                    status = "Provider settings saved. API key is encrypted on this device."
+                                } catch (error: Exception) {
+                                    status = "Could not securely save API key: ${error.javaClass.simpleName}"
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Save provider settings") }
+                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Keys are encrypted using Android Keystore. Never share screenshots of your API key.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("DATA SOURCES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("Sports feeds are not connected yet. Add licensed provider adapters with source attribution, freshness and rate-limit handling before enabling live predictions.")
+                }
+            }
+        }
+    }
+}
