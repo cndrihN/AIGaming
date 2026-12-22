@@ -53,7 +53,6 @@ import com.cndrih.aigaming.domain.EloContestPrediction
 import com.cndrih.aigaming.domain.ModelAvailability
 import com.cndrih.aigaming.domain.SportDefinition
 import com.cndrih.aigaming.domain.SportPredictionRouter
-import com.cndrih.aigaming.domain.SportRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
