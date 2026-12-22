@@ -51,4 +51,18 @@ object SportPredictionRouter {
         }
         return BaseballPredictionEngine.predict(input, totalRunsLine)
     }
+    fun predictAmericanFootball(
+        sportId: String,
+        input: AmericanFootballPredictionInput,
+        totalPointsLine: Double? = null
+    ): AmericanFootballPredictionResult {
+        val sport = SportRegistry.requireById(sportId)
+        require(sport.categoryType == SportCategoryType.SPORT && sport.id == "american-football") {
+            "${sport.displayName} is not the American Football model route."
+        }
+        require(sport.availability == ModelAvailability.AMERICAN_FOOTBALL_BASELINE) {
+            "The American Football baseline is not enabled for ${sport.displayName}."
+        }
+        return AmericanFootballPredictionEngine.predict(input, totalPointsLine)
+    }
 }

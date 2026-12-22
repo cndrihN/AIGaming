@@ -2,7 +2,7 @@ package com.cndrih.aigaming.domain
 
 enum class SportModelFamily { TEAM_SCORE, PLAYER_RATING, FIGHTER_OUTCOME, RACING, TOURNAMENT, CRICKET, ESPORTS, ENVIRONMENTAL }
 enum class SportCategoryType { SPORT, COMPETITION }
-enum class ModelAvailability { FOOTBALL_BASELINE, BASKETBALL_BASELINE, BASEBALL_BASELINE, ELO_HEAD_TO_HEAD_BASELINE, MODEL_PIPELINE_PENDING }
+enum class ModelAvailability { FOOTBALL_BASELINE, BASKETBALL_BASELINE, BASEBALL_BASELINE, AMERICAN_FOOTBALL_BASELINE, ELO_HEAD_TO_HEAD_BASELINE, MODEL_PIPELINE_PENDING }
 
 data class SportDefinition(
     val id: String,
@@ -18,7 +18,7 @@ data class SportDefinition(
 /** Ordered catalogue of every supplied bet365 category. UEFA Champions League is a football competition. */
 object SportRegistry {
     val all: List<SportDefinition> = listOf(
-        sport("american-football", "American Football", SportModelFamily.TEAM_SCORE, "Drive efficiency, EPA, pace, turnovers and team strength", "Moneyline", "Spread", "Total points"),
+        sport("american-football", "American Football", SportModelFamily.TEAM_SCORE, "Drive efficiency, EPA, pace, turnovers and team strength", "Moneyline", "Spread", "Total points", availability = ModelAvailability.AMERICAN_FOOTBALL_BASELINE),
         sport("australian-rules", "Australian Rules", SportModelFamily.TEAM_SCORE, "Scoring-shot rates, territory, possession and team strength", "Match winner", "Handicap", "Total points"),
         sport("bandy", "Bandy", SportModelFamily.TEAM_SCORE, "Goal rates, venue effects, form and special teams", "Match winner", "Handicap", "Total goals"),
         sport("baseball", "Baseball", SportModelFamily.TEAM_SCORE, "Starting pitcher, bullpen, park factors, lineup and run environment", "Moneyline", "Run line", "Total runs", availability = ModelAvailability.BASEBALL_BASELINE),
