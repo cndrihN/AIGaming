@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
 
 data class StoredSportsFixture(
     val providerId: String,
@@ -17,7 +18,8 @@ data class StoredSportsFixture(
     val status: String,
     val sourceUpdatedAtEpochMs: Long,
     val retrievedAtEpochMs: Long,
-    val oddsCount: Int
+    val oddsCount: Int,
+    val sourceUrls: List<String> = emptyList()
 )
 
 /** Local fixture collection and timestamped odds observations, keyed by provider and event ID. */
@@ -46,6 +48,7 @@ class SportsFixtureStore(context: Context) : SQLiteOpenHelper(
                 status TEXT NOT NULL,
                 source_updated_at INTEGER NOT NULL,
                 retrieved_at INTEGER NOT NULL,
+                source_urls TEXT NOT NULL DEFAULT '[]',
                 PRIMARY KEY(provider_id, fixture_id)
             )
             """.trimIndent()
@@ -73,7 +76,9 @@ class SportsFixtureStore(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Add forward-only migrations here before increasing DATABASE_VERSION.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE $FIXTURES ADD COLUMN source_urls TEXT NOT NULL DEFAULT '[]'")
+        }
     }
 
     /** Upserts fixtures and appends new timestamped odds observations in one transaction. */
@@ -96,6 +101,7 @@ class SportsFixtureStore(context: Context) : SQLiteOpenHelper(
                     put("status", fixture.status)
                     put("source_updated_at", fixture.sourceUpdatedAtEpochMs)
                     put("retrieved_at", snapshot.retrievedAtEpochMs)
+                    put("source_urls", JSONArray(fixture.sourceUrls.filter { it.startsWith("https://", true) }.distinct()).toString())
                 }
                 val updated = db.update(
                     FIXTURES,
@@ -166,7 +172,8 @@ class SportsFixtureStore(context: Context) : SQLiteOpenHelper(
                     status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
                     sourceUpdatedAtEpochMs = cursor.getLong(cursor.getColumnIndexOrThrow("source_updated_at")),
                     retrievedAtEpochMs = cursor.getLong(cursor.getColumnIndexOrThrow("retrieved_at")),
-                    oddsCount = cursor.getInt(cursor.getColumnIndexOrThrow("odds_count"))
+                    oddsCount = cursor.getInt(cursor.getColumnIndexOrThrow("odds_count")),
+                    sourceUrls = decodeSourceUrls(cursor.getString(cursor.getColumnIndexOrThrow("source_urls")))
                 )
             }
         }
@@ -279,9 +286,16 @@ class SportsFixtureStore(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    private fun decodeSourceUrls(value: String): List<String> {
+        val array = runCatching { JSONArray(value) }.getOrElse { JSONArray() }
+        return (0 until array.length()).mapNotNull { index ->
+            array.optString(index).takeIf { it.startsWith("https://", true) && it.length <= 2048 }
+        }.distinct().take(8)
+    }
+
     private companion object {
         const val DATABASE_NAME = "aigaming_sports_data.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
         const val FIXTURES = "sports_fixtures"
         const val ODDS = "odds_observations"
     }
