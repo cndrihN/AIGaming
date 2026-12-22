@@ -40,6 +40,7 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.okhttp)
+    implementation("io.coil-kt:coil-compose:2.7.0")
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
