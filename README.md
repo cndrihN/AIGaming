@@ -50,6 +50,15 @@ These implementations are a mixture of dedicated sport engines and shared model 
 
 The Prediction Lab now exposes a pairwise scenario workflow for every catalogue entry. Where a dedicated sport engine is not yet connected to the Prediction Lab, the UI uses a clearly labelled shared scenario baseline with sport-specific feature descriptions and configurable rating, recent-form, matchup, condition, sample-size and freshness inputs. This workflow produces **pairwise scenario estimates only**; it does not claim outright race/tournament probabilities, score/set/round projections or production calibration. Virtual Sports intentionally fails closed until audited simulation rules, versioning and sufficient verified history are available.
 
+### Team and player profiles
+
+- The dashboard includes a Teams & Players hub for the selected sport and configured sports-data provider.
+- Team cards show provider-supplied badges, competition, country, ranking, recent form and available standings fields.
+- Selecting a team loads its squad. Player avatar cards open a Material bottom sheet with biography fields, season statistics, availability when supplied, and season-by-season career history.
+- The normalized licensed feed contract uses `GET /teams?sport={providerSportCode}` and `GET /players?sport={providerSportCode}&teamId={providerTeamId}`. Responses include `sourceName`, `retrievedAt`, and a `teams` or `players` array. Image URLs are restricted to HTTPS (or the Android emulator loopback).
+- The active OpenAI-compatible profile can generate team/player summaries from the retrieved fields. AI is instructed to identify gaps and must not invent transfers, injuries, appearances or statistics. AI summaries do not modify source records or deterministic prediction probabilities.
+- Team/player data is only as complete and current as the connected provider's licensing, coverage and update cadence. Missing fields remain unavailable rather than being fabricated.
+
 ### Historical sports data
 
 - Canonical multi-sport event and result data structures.
