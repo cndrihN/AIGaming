@@ -201,238 +201,212 @@ private fun DashboardScreen(
     val context = LocalContext.current
     val profileStore = remember { SportsProviderProfileStore(context.applicationContext) }
     val fixtureStore = remember { SportsFixtureStore(context.applicationContext) }
-    val oddsSettingsStore = remember { OddsApiSettingsStore(context.applicationContext) }
+    val oddsStore = remember { OddsApiSettingsStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
-
     var sport by rememberSaveable { mutableStateOf("football") }
     val sports = SportRegistry.all
     val selectedSport = SportRegistry.requireById(sport)
     var profiles by remember { mutableStateOf(profileStore.listProfiles()) }
-    var selectedProfileId by rememberSaveable { mutableStateOf("") }
-    var providerMenuExpanded by remember { mutableStateOf(false) }
-    var storedFixtures by remember { mutableStateOf(fixtureStore.upcoming()) }
-    var feedStatus by remember { mutableStateOf("Connect a permitted sports-data API in Settings to load real fixtures.") }
+    var fixtures by remember { mutableStateOf(fixtureStore.upcoming()) }
     var loading by remember { mutableStateOf(false) }
-    var oddsFeedStatus by remember { mutableStateOf("Configure The Odds API in Settings to sync upcoming events and timestamped prices.") }
-    var oddsFeedLoading by remember { mutableStateOf(false) }
-
+    var message by remember { mutableStateOf("Saved fixtures · Pull down to refresh") }
+    var sourceMenu by remember { mutableStateOf(false) }
+    var selectedProfileId by rememberSaveable { mutableStateOf("") }
+    var profileName by remember { mutableStateOf<String?>(null) }
     val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId } ?: profiles.firstOrNull()
 
-    val refreshFeed: () -> Unit = {
+    val refresh: () -> Unit = {
         val profile = selectedProfile
         if (profile == null) {
-            profiles = profileStore.listProfiles()
-            feedStatus = "No normalized sports provider saved yet. You can also use The Odds API feed below."
-        } else {
-            scope.launch {
-                loading = true
-                feedStatus = "Fetching fixtures from ${profile.name}…"
-                try {
-                    val snapshot = NormalizedSportsDataClient().fetchFixtures(
-                        profile = profile,
-                        apiKey = profileStore.apiKeyFor(profile.id),
-                        sport = selectedSport.providerSportCode
-                    )
-                    fixtureStore.saveSnapshot(profile.id, snapshot)
-                    storedFixtures = fixtureStore.upcoming()
-                    feedStatus = (if (selectedSport.categoryType == SportCategoryType.COMPETITION) {
-                        "${snapshot.fixtures.size} football fixtures synced for the ${selectedSport.displayName} filter candidate set from ${snapshot.providerName}. Verify competition names in the feed; the source contract does not guarantee a competition-only filter. "
-                    } else {
-                        "${snapshot.fixtures.size} fixtures synced from ${snapshot.providerName}. "
-                    }) + "Source timestamp: " +
-                        java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
-                            .format(java.util.Date(snapshot.retrievedAtEpochMs))
-                } catch (error: Exception) {
-                    feedStatus = "Feed sync failed: " + (error.message ?: error.javaClass.simpleName)
-                } finally {
-                    loading = false
-                }
-            }
-        }
-    }
-
-    val syncOddsApiFeed: () -> Unit = {
-        scope.launch {
-            oddsFeedLoading = true
-            oddsFeedStatus = "Checking the configured sport key and retrieving current events and prices…"
+            message = "Connect a permitted sports-data provider in Settings to retrieve fixtures."
+        } else scope.launch {
+            loading = true
+            message = "Refreshing " + selectedSport.displayName + "…"
             try {
-                val settings = oddsSettingsStore.settings()
-                val apiKey = oddsSettingsStore.apiKey()
-                    ?: throw IllegalStateException("Save a The Odds API key in Settings first.")
-                val mappedSport = OddsApiEventMapper.mapSportKey(settings.sportKey)
-                if (mappedSport.startsWith("unmapped:")) {
-                    throw IllegalArgumentException("The configured Odds API sport key is not mapped to an AIGaming prediction category.")
-                }
-                if (selectedSport.categoryType == SportCategoryType.COMPETITION) {
-                    require(mappedSport == "football" &&
-                        (settings.sportKey.contains("uefa", true) || settings.sportKey.contains("champ", true))) {
-                        "For UEFA Champions League, configure its specific UEFA Champions League sport key in Settings."
-                    }
-                } else {
-                    require(mappedSport == selectedSport.providerSportCode) {
-                        "The configured Odds API key maps to $mappedSport, not ${selectedSport.displayName}. Change the sport key in Settings."
-                    }
-                }
-                val oddsSnapshot = OddsApiClient(baseUrl = settings.baseUrl).fetchEventOdds(
-                    apiKey = apiKey,
-                    sportKey = settings.sportKey,
-                    regions = settings.regions,
-                    markets = "h2h"
+                val snapshot = NormalizedSportsDataClient().fetchFixtures(
+                    profile, profileStore.apiKeyFor(profile.id), selectedSport.providerSportCode
                 )
-                val normalized = OddsApiSportsFeedMapper.map(oddsSnapshot)
-                val saved = withContext(Dispatchers.IO) {
-                    fixtureStore.saveSnapshot(OddsApiSportsFeedMapper.PROVIDER_ID, normalized)
-                }
-                storedFixtures = withContext(Dispatchers.IO) { fixtureStore.upcoming() }
-                oddsFeedStatus = "$saved events synced from The Odds API with ${normalized.fixtures.sumOf { it.odds.size }} price observations. Retrieved " +
-                    java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
-                        .format(java.util.Date(normalized.retrievedAtEpochMs)) + "."
-            } catch (error: Exception) {
-                oddsFeedStatus = "The Odds API sync failed: " + (error.message ?: error.javaClass.simpleName)
-            } finally {
-                oddsFeedLoading = false
+                fixtureStore.saveSnapshot(profile.id, snapshot)
+                fixtures = fixtureStore.upcoming()
+                message = snapshot.fixtures.size.toString() + " fixtures · " + snapshot.providerName +
+                    " · " + java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
+                    .format(java.util.Date(snapshot.retrievedAtEpochMs))
+            } catch (e: Exception) {
+                message = "Feed unavailable: " + (e.message ?: e.javaClass.simpleName)
+            } finally { loading = false }
+        }
+    }
+    val visible = fixtures.filter {
+        if (selectedSport.categoryType == SportCategoryType.COMPETITION)
+            it.sport.equals("football", true) && (it.competition.contains("UEFA", true) || it.competition.contains("Champions League", true))
+        else it.sport.equals(selectedSport.id, true) || it.sport.equals(selectedSport.providerSportCode, true)
+    }.sortedBy { it.startAtEpochMs }
+    val live = visible.filter { it.status.contains("live", true) || it.status.contains("in_play", true) || it.status.contains("in-play", true) }
+    val upcoming = visible.filterNot { it in live }
+
+    LaunchedEffect(refreshToken) { if (refreshToken > 0) refresh() }
+
+    if (profileName != null) {
+        ModalBottomSheet(onDismissRequest = { profileName = null }) {
+            Column(Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("PARTICIPANT PROFILE", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                Text(profileName.orEmpty(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Verified biography, squad, season statistics and achievements will appear when supplied by the connected data source.")
+                Text("No player or team information is fabricated.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
 
-    val visibleFixtures = storedFixtures.filter { fixture ->
-        if (selectedSport.categoryType == SportCategoryType.COMPETITION) {
-            fixture.sport.equals("football", true) &&
-                (fixture.competition.contains("UEFA", true) || fixture.competition.contains("Champions League", true))
-        } else {
-            fixture.sport.equals(selectedSport.id, true) ||
-                fixture.sport.equals(selectedSport.providerSportCode, true)
-        }
-    }
-
-    LaunchedEffect(refreshToken) {
-        if (refreshToken > 0) refreshFeed()
-    }
-
-    PullToRefreshBox(
-        isRefreshing = loading,
-        onRefresh = { refreshFeed() },
-        modifier = modifier.fillMaxSize()
-    ) {
+    PullToRefreshBox(isRefreshing = loading, onRefresh = refresh, modifier = modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        Text("Good matchday", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text("Research the numbers. Understand the risk.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("MATCH CENTRE", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Sports, live now.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                        Text("Today's fixtures and match intelligence", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
-                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                        Icon(Icons.Default.Bolt, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(12.dp).size(26.dp))
-                    }
-                }
-            }
-            item { HeroInsightCard() }
-            item {
-                Text("SPORTS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-                    items(sports) { item ->
-                        FilterChip(selected = sport == item.id, onClick = { sport = item.id }, label = { Text(item.displayName) })
-                    }
-                }
-            }
-            item {
-                Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
-        defaultElevation = 0.dp,
-        pressedElevation = 0.dp,
-        focusedElevation = 0.dp,
-        hoveredElevation = 0.dp,
-        draggedElevation = 0.dp,
-        disabledElevation = 0.dp
-    )) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("CONNECTED SPORTS FEED", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            Text("${storedFixtures.size} cached", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Box {
-                            OutlinedButton(
-                                onClick = { providerMenuExpanded = true },
-                                enabled = profiles.isNotEmpty(),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(selectedProfile?.name ?: "No provider configured")
-                            }
-                            DropdownMenu(
-                                expanded = providerMenuExpanded,
-                                onDismissRequest = { providerMenuExpanded = false }
-                            ) {
-                                profiles.forEach { profile ->
-                                    DropdownMenuItem(
-                                        text = { Text(profile.name) },
-                                        onClick = {
-                                            selectedProfileId = profile.id
-                                            providerMenuExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                        Button(
-                            onClick = { refreshFeed() },
-                            enabled = selectedProfile != null && !loading,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (loading) "Syncing…" else "Sync ${selectedSport.displayName} fixtures") }
-                        Text(feedStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        HorizontalDivider()
-                        Text("THE ODDS API · EVENTS + H2H PRICES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        OutlinedButton(
-                            onClick = { syncOddsApiFeed() },
-                            enabled = !oddsFeedLoading && !loading,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (oddsFeedLoading) "Syncing events and prices…" else "Sync configured Odds API sport") }
-                        Text(oddsFeedStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (profiles.isEmpty()) {
-                            Text("Create a sports provider profile in Settings. The API must permit automated access and return the normalized AIGaming fixture format.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-            item {
-                TeamsPlayersHub(sport = selectedSport.displayName)
-            }
-            if (visibleFixtures.isNotEmpty()) {
-                item {
-                    Text("Imported upcoming fixtures", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                }
-                items(visibleFixtures.take(20)) { fixture ->
-                    ImportedFixtureCard(fixture = fixture, onAnalyse = { onFixtureSelected(fixture) })
-                }
-            } else {
-                item {
-                    Text(
-                        "No imported fixtures for ${selectedSport.displayName} yet. Sync a matching provider sport key or normalized feed.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    IconButton(onClick = refresh, enabled = !loading) { Icon(Icons.Default.Refresh, "Refresh", tint = MaterialTheme.colorScheme.primary) }
                 }
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sample fixtures", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("DEMO DATA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                    Text("LIVE & TODAY", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer) {
+                        Text(live.size.toString() + " LIVE", Modifier.padding(horizontal = 11.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    }
+                }
+                val slides = (live + upcoming).take(12)
+                if (slides.isEmpty()) {
+                    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.SportsSoccer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                            Text("No verified fixtures available", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Connect a sports-data feed or select another sport. AIGaming never fills the carousel with fictional matches.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                } else {
+                    val pager = rememberPagerState(pageCount = { slides.size })
+                    LaunchedEffect(slides.size) {
+                        if (slides.size > 1) while (true) {
+                            delay(6000)
+                            pager.animateScrollToPage((pager.currentPage + 1) % slides.size)
+                        }
+                    }
+                    HorizontalPager(pager, Modifier.fillMaxWidth().height(205.dp), pageSpacing = 12.dp) { index ->
+                        val match = slides[index]
+                        Card(Modifier.fillMaxSize(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(match.competition, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(if (match in live) "● LIVE" else "UPCOMING", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(match.homeTeam, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                                    Text("VS  " + match.awayTeam, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (match in live) "In progress" else java.text.SimpleDateFormat("EEE · HH:mm", java.util.Locale.getDefault()).format(java.util.Date(match.startAtEpochMs)), style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = { onFixtureSelected(match) }) { Text("MATCH PREVIEW →") }
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        repeat(slides.size) { index ->
+                            Surface(Modifier.padding(horizontal = 3.dp).size(if (pager.currentPage == index) 18.dp else 6.dp, 6.dp),
+                                shape = RoundedCornerShape(50), color = if (pager.currentPage == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant) {}
+                        }
+                    }
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Match carousel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("AUTO ROTATING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text("EXPLORE SPORTS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    items(sports) { entry ->
+                        FilterChip(selected = sport == entry.id, onClick = { sport = entry.id }, label = { Text(entry.displayName) },
+                            leadingIcon = if (sport == entry.id) ({ Icon(Icons.Default.SportsSoccer, null, Modifier.size(16.dp)) }) else null)
+                    }
                 }
-                FixtureCarousel()
             }
             item {
-                Text(
-                    "Sample cards are illustrative only. Imported fixtures and odds display the connected provider's source and timestamps. The app does not scrape bookmaker pages or bypass access restrictions.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text(selectedSport.displayName.uppercase(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                        Text(visible.size.toString() + " fixtures in connected feed", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Box {
+                        TextButton(onClick = { sourceMenu = true }) { Text("DATA SOURCE") }
+                        DropdownMenu(expanded = sourceMenu, onDismissRequest = { sourceMenu = false }) {
+                            profiles.forEach { p -> DropdownMenuItem(text = { Text(p.name) }, onClick = { selectedProfileId = p.id; sourceMenu = false; refresh() }) }
+                            DropdownMenuItem(text = { Text("Refresh configured Odds API") }, onClick = {
+                                sourceMenu = false
+                                scope.launch {
+                                    loading = true
+                                    try {
+                                        val settings = oddsStore.settings()
+                                        val key = oddsStore.apiKey() ?: error("Add your Odds API key in Settings.")
+                                        require(OddsApiEventMapper.mapSportKey(settings.sportKey) == selectedSport.providerSportCode) { "Configured Odds API sport does not match this category." }
+                                        val snapshot = OddsApiClient(settings.baseUrl).fetchEventOdds(key, settings.sportKey, settings.regions, "h2h")
+                                        val normalized = OddsApiSportsFeedMapper.map(snapshot)
+                                        withContext(Dispatchers.IO) {
+                                            fixtureStore.saveSnapshot(OddsApiSportsFeedMapper.PROVIDER_ID, normalized)
+                                            fixtures = fixtureStore.upcoming()
+                                        }
+                                        message = normalized.fixtures.size.toString() + " events refreshed from The Odds API."
+                                    } catch (e: Exception) { message = e.message ?: "Odds feed unavailable." }
+                                    finally { loading = false }
+                                }
+                            })
+                        }
+                    }
+                }
+                Text(message, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (live.isNotEmpty()) {
+                item { Text("IN PLAY", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
+                items(live) { match -> MatchFixtureCard(match, true, onFixtureSelected) { profileName = it } }
+            }
+            item { Text("UPCOMING FIXTURES", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            if (upcoming.isEmpty()) item { Text("No upcoming " + selectedSport.displayName + " fixtures in this feed.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            else items(upcoming.take(40)) { match -> MatchFixtureCard(match, false, onFixtureSelected) { profileName = it } }
+        }
+    }
+}
+
+@Composable
+private fun MatchFixtureCard(
+    fixture: StoredSportsFixture,
+    live: Boolean,
+    onAnalyse: (StoredSportsFixture) -> Unit,
+    onProfile: (String) -> Unit
+) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(fixture.competition, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (live) "● LIVE" else java.text.SimpleDateFormat("dd MMM · HH:mm", java.util.Locale.getDefault()).format(java.util.Date(fixture.startAtEpochMs)),
+                    style = MaterialTheme.typography.labelSmall, color = if (live) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    TextButton(onClick = { onProfile(fixture.homeTeam) }, contentPadding = PaddingValues(0.dp)) {
+                        Text("⚽  " + fixture.homeTeam, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = { onProfile(fixture.awayTeam) }, contentPadding = PaddingValues(0.dp)) {
+                        Text("⚽  " + fixture.awayTeam, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text("VS", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(fixture.providerName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { onAnalyse(fixture) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)) { Text("Match preview") }
             }
         }
     }
@@ -722,7 +696,6 @@ private fun PredictionsScreen(
                 }
             }
         }
-        item { AiCurrencyConverterCard() }
         if (selectedSport.id == "football" || selectedSport.id == "uefa-champions-league") {
             item {
                 Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
@@ -835,11 +808,7 @@ private fun PredictionsScreen(
         } else {
             item { SpecialistPredictionCard(selectedSport, selectedFixture) }
         }
-        item { SportInsightsCard(selectedSport) }
-        item { OddsPayoutToolsCard() }
         if (selectedSport.id != "virtual-sports") {
-            item { OddsResearchCard(selectedSport.displayName) }
-            item { TeamsPlayersHub(sport = selectedSport.displayName) }
         }
 
         if (selectedSport.id == "football" || selectedSport.id == "uefa-champions-league") {
