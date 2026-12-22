@@ -493,7 +493,11 @@ private fun ProbabilityLine(label: String, probability: Double) {
 }
 
 @Composable
-private fun PredictionHistoryCard(record: PredictionRecord, onSettle: (MatchOutcome) -> Unit) {
+private fun PredictionHistoryCard(
+    record: PredictionRecord,
+    onSettle: (MatchOutcome) -> Unit,
+    allowSettle: Boolean = true
+) {
     Card(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -506,19 +510,21 @@ private fun PredictionHistoryCard(record: PredictionRecord, onSettle: (MatchOutc
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (record.actualOutcome == null) {
+            if (record.actualOutcome == null && allowSettle) {
                 Text("Mark the verified match result:", style = MaterialTheme.typography.labelSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { onSettle(MatchOutcome.HOME_WIN) }) { Text("Home win") }
                     TextButton(onClick = { onSettle(MatchOutcome.DRAW) }) { Text("Draw") }
                     TextButton(onClick = { onSettle(MatchOutcome.AWAY_WIN) }) { Text("Away win") }
                 }
-            } else {
+            } else if (record.actualOutcome != null) {
                 Text(
                     "Settled result: ${record.actualOutcome.name.replace('_', ' ')}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+            } else {
+                Text("Not settled", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -573,7 +579,7 @@ private fun InsightsScreen(modifier: Modifier = Modifier) {
             }
         }
         items(records.take(10)) { record ->
-            PredictionHistoryCard(record = record, onSettle = {})
+            PredictionHistoryCard(record = record, onSettle = {}, allowSettle = false)
         }
     }
 }
