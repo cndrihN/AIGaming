@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.cndrih.aigaming.domain.*
 import com.cndrih.aigaming.data.SpecialistPredictionHistoryEntry
 import com.cndrih.aigaming.data.SpecialistPredictionHistoryStore
+import com.cndrih.aigaming.data.StoredSportsFixture
 import java.util.Locale
 import java.util.Date
 import java.text.SimpleDateFormat
@@ -32,13 +33,27 @@ private data class PredictionField(
 )
 
 @Composable
-fun SpecialistPredictionCard(sport: SportDefinition) {
+fun SpecialistPredictionCard(sport: SportDefinition, selectedFixture: StoredSportsFixture? = null) {
     val context = LocalContext.current
     val historyStore = remember(context.applicationContext) { SpecialistPredictionHistoryStore(context.applicationContext) }
     val fields = remember(sport.id) { predictionFields(sport.id) }
     var history by remember(sport.id) { mutableStateOf(historyStore.recent(sport.id, limit = 6)) }
     var openedHistory by remember { mutableStateOf<SpecialistPredictionHistoryEntry?>(null) }
     var values by rememberSaveable(sport.id) { mutableStateOf(fields.associate { field -> field.key to when (field.key) { "format" -> "T20"; "code" -> "GAELIC_FOOTBALL"; else -> "" } }) }
+    LaunchedEffect(sport.id, selectedFixture?.providerId, selectedFixture?.fixtureId) {
+        selectedFixture?.let { fixture ->
+            if (fixture.sport.equals(sport.id, true) || fixture.sport.equals(sport.providerSportCode, true)) {
+                val eventNames = mapOf(
+                    "home" to fixture.homeTeam,
+                    "away" to fixture.awayTeam,
+                    "aName" to fixture.homeTeam,
+                    "bName" to fixture.awayTeam
+                )
+                val matchingFields = eventNames.filterKeys { key -> fields.any { it.key == key } }
+                if (matchingFields.isNotEmpty()) values = values + matchingFields
+            }
+        }
+    }
     var report by remember(sport.id) { mutableStateOf<String?>(null) }
     var error by remember(sport.id) { mutableStateOf<String?>(null) }
     var marketSnapshot by remember(sport.id) { mutableStateOf<PredictionMarketSnapshot?>(null) }
@@ -68,6 +83,15 @@ fun SpecialistPredictionCard(sport: SportDefinition) {
             Text("SPORT-SPECIFIC PREDICTION ENGINE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(sport.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(predictionIntro(sport.id), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            selectedFixture?.takeIf {
+                it.sport.equals(sport.id, true) || it.sport.equals(sport.providerSportCode, true)
+            }?.let { fixture ->
+                Text(
+                    "Selected event: ${fixture.homeTeam} vs ${fixture.awayTeam}. Event names are prefilled; statistical inputs remain unchanged.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             fieldGroups.forEach { field ->
                 OutlinedTextField(
                     value = values[field.key].orEmpty(),

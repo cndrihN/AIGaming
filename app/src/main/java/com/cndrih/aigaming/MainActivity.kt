@@ -93,6 +93,8 @@ import com.cndrih.aigaming.data.OddsApiSettingsStore
 import com.cndrih.aigaming.data.BookmakerPlatformCatalog
 import com.cndrih.aigaming.data.CanonicalEventStore
 import com.cndrih.aigaming.data.OddsApiEventMapper
+import com.cndrih.aigaming.data.OddsApiSettingsStore
+import com.cndrih.aigaming.data.OddsApiSportsFeedMapper
 import com.cndrih.aigaming.ui.theme.AIGamingTheme
 import com.cndrih.aigaming.ui.theme.GreenPrimary
 
@@ -129,6 +131,7 @@ private fun AIGamingApp() {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var darkMode by rememberSaveable { mutableStateOf(true) }
     var refreshToken by remember { mutableIntStateOf(0) }
+    var selectedFixture by remember { mutableStateOf<StoredSportsFixture?>(null) }
 
     AIGamingTheme(darkTheme = darkMode) {
         Scaffold(
@@ -165,8 +168,18 @@ private fun AIGamingApp() {
             }
         ) { padding ->
             when (selectedTab) {
-                AppTab.HOME -> DashboardScreen(Modifier.padding(padding), refreshToken)
-                AppTab.PREDICT -> PredictionsScreen(Modifier.padding(padding))
+                AppTab.HOME -> DashboardScreen(
+                    modifier = Modifier.padding(padding),
+                    refreshToken = refreshToken,
+                    onFixtureSelected = { fixture ->
+                        selectedFixture = fixture
+                        selectedTab = AppTab.PREDICT
+                    }
+                )
+                AppTab.PREDICT -> PredictionsScreen(
+                    modifier = Modifier.padding(padding),
+                    selectedFixture = selectedFixture
+                )
                 AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding))
                 AppTab.SETTINGS -> SettingsScreen(
                     modifier = Modifier.padding(padding),
@@ -180,10 +193,15 @@ private fun AIGamingApp() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
+private fun DashboardScreen(
+    modifier: Modifier = Modifier,
+    refreshToken: Int,
+    onFixtureSelected: (StoredSportsFixture) -> Unit
+) {
     val context = LocalContext.current
     val profileStore = remember { SportsProviderProfileStore(context.applicationContext) }
     val fixtureStore = remember { SportsFixtureStore(context.applicationContext) }
+    val oddsSettingsStore = remember { OddsApiSettingsStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
 
     var sport by rememberSaveable { mutableStateOf("football") }
@@ -195,6 +213,8 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
     var storedFixtures by remember { mutableStateOf(fixtureStore.upcoming()) }
     var feedStatus by remember { mutableStateOf("Connect a permitted sports-data API in Settings to load real fixtures.") }
     var loading by remember { mutableStateOf(false) }
+    var oddsFeedStatus by remember { mutableStateOf("Configure The Odds API in Settings to sync upcoming events and timestamped prices.") }
+    var oddsFeedLoading by remember { mutableStateOf(false) }
 
     val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId } ?: profiles.firstOrNull()
 
@@ -202,7 +222,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
         val profile = selectedProfile
         if (profile == null) {
             profiles = profileStore.listProfiles()
-            feedStatus = "No sports provider saved yet. Add a permitted API in Settings."
+            feedStatus = "No normalized sports provider saved yet. You can also use The Odds API feed below."
         } else {
             scope.launch {
                 loading = true
@@ -228,6 +248,60 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
                     loading = false
                 }
             }
+        }
+    }
+
+    val syncOddsApiFeed: () -> Unit = {
+        scope.launch {
+            oddsFeedLoading = true
+            oddsFeedStatus = "Checking the configured sport key and retrieving current events and prices…"
+            try {
+                val settings = oddsSettingsStore.settings()
+                val apiKey = oddsSettingsStore.apiKey()
+                    ?: throw IllegalStateException("Save a The Odds API key in Settings first.")
+                val mappedSport = OddsApiEventMapper.mapSportKey(settings.sportKey)
+                if (mappedSport.startsWith("unmapped:")) {
+                    throw IllegalArgumentException("The configured Odds API sport key is not mapped to an AIGaming prediction category.")
+                }
+                if (selectedSport.categoryType == SportCategoryType.COMPETITION) {
+                    require(mappedSport == "football" &&
+                        (settings.sportKey.contains("uefa", true) || settings.sportKey.contains("champ", true))) {
+                        "For UEFA Champions League, configure its specific UEFA Champions League sport key in Settings."
+                    }
+                } else {
+                    require(mappedSport == selectedSport.providerSportCode) {
+                        "The configured Odds API key maps to $mappedSport, not ${selectedSport.displayName}. Change the sport key in Settings."
+                    }
+                }
+                val oddsSnapshot = OddsApiClient(baseUrl = settings.baseUrl).fetchEventOdds(
+                    apiKey = apiKey,
+                    sportKey = settings.sportKey,
+                    regions = settings.regions,
+                    markets = "h2h"
+                )
+                val normalized = OddsApiSportsFeedMapper.map(oddsSnapshot)
+                val saved = withContext(Dispatchers.IO) {
+                    fixtureStore.saveSnapshot(OddsApiSportsFeedMapper.PROVIDER_ID, normalized)
+                }
+                storedFixtures = withContext(Dispatchers.IO) { fixtureStore.upcoming() }
+                oddsFeedStatus = "$saved events synced from The Odds API with ${normalized.fixtures.sumOf { it.odds.size }} price observations. Retrieved " +
+                    java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
+                        .format(java.util.Date(normalized.retrievedAtEpochMs)) + "."
+            } catch (error: Exception) {
+                oddsFeedStatus = "The Odds API sync failed: " + (error.message ?: error.javaClass.simpleName)
+            } finally {
+                oddsFeedLoading = false
+            }
+        }
+    }
+
+    val visibleFixtures = storedFixtures.filter { fixture ->
+        if (selectedSport.categoryType == SportCategoryType.COMPETITION) {
+            fixture.sport.equals("football", true) &&
+                (fixture.competition.contains("UEFA", true) || fixture.competition.contains("Champions League", true))
+        } else {
+            fixture.sport.equals(selectedSport.id, true) ||
+                fixture.sport.equals(selectedSport.providerSportCode, true)
         }
     }
 
@@ -301,6 +375,14 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (loading) "Syncing…" else "Sync ${selectedSport.displayName} fixtures") }
                         Text(feedStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HorizontalDivider()
+                        Text("THE ODDS API · EVENTS + H2H PRICES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        OutlinedButton(
+                            onClick = { syncOddsApiFeed() },
+                            enabled = !oddsFeedLoading && !loading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (oddsFeedLoading) "Syncing events and prices…" else "Sync configured Odds API sport") }
+                        Text(oddsFeedStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (profiles.isEmpty()) {
                             Text("Create a sports provider profile in Settings. The API must permit automated access and return the normalized AIGaming fixture format.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -310,16 +392,19 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
             item {
                 TeamsPlayersHub(sport = selectedSport.displayName)
             }
-            if (storedFixtures.isNotEmpty()) {
+            if (visibleFixtures.isNotEmpty()) {
                 item {
                     Text("Imported upcoming fixtures", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
-                items(storedFixtures.take(20)) { fixture ->
-                    ImportedFixtureCard(fixture)
+                items(visibleFixtures.take(20)) { fixture ->
+                    ImportedFixtureCard(fixture = fixture, onAnalyse = { onFixtureSelected(fixture) })
                 }
             } else {
                 item {
-                    Text("No imported fixtures yet. Sync a configured provider to populate this list.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "No imported fixtures for ${selectedSport.displayName} yet. Sync a matching provider sport key or normalized feed.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             item {
@@ -347,7 +432,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
 }
 
 @Composable
-private fun ImportedFixtureCard(fixture: StoredSportsFixture) {
+private fun ImportedFixtureCard(fixture: StoredSportsFixture, onAnalyse: () -> Unit) {
     Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -369,12 +454,15 @@ private fun ImportedFixtureCard(fixture: StoredSportsFixture) {
                 Text("${fixture.oddsCount} odds records", style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                "Status: ${fixture.status} · Updated: " +
+                "Status: ${fixture.status} · Retrieved: " +
                     java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
                         .format(java.util.Date(fixture.retrievedAtEpochMs)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Button(onClick = onAnalyse, modifier = Modifier.fillMaxWidth()) {
+                Text("Analyse this event")
+            }
         }
     }
 }
@@ -481,7 +569,10 @@ private fun OddsChip(label: String, value: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun PredictionsScreen(modifier: Modifier = Modifier) {
+private fun PredictionsScreen(
+    modifier: Modifier = Modifier,
+    selectedFixture: StoredSportsFixture? = null
+) {
     val context = LocalContext.current
     val historyStore = remember { PredictionHistoryStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -497,6 +588,27 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
     var homeXg by rememberSaveable { mutableStateOf("") }
     var awayXg by rememberSaveable { mutableStateOf("") }
     var status by remember { mutableStateOf("Enter expected goals to run a transparent scenario.") }
+
+    LaunchedEffect(selectedFixture?.providerId, selectedFixture?.fixtureId) {
+        selectedFixture?.let { fixture ->
+            val isChampionsLeague = fixture.sport.equals("football", true) &&
+                (fixture.competition.contains("UEFA", true) || fixture.competition.contains("Champions League", true))
+            val matchingSport = if (isChampionsLeague) {
+                SportRegistry.byId("uefa-champions-league")
+            } else {
+                SportRegistry.byId(fixture.sport)
+                    ?: SportRegistry.all.firstOrNull { it.providerSportCode.equals(fixture.sport, true) }
+            }
+            if (matchingSport != null) selectedSportId = matchingSport.id
+            homeTeam = fixture.homeTeam
+            awayTeam = fixture.awayTeam
+            latest = null
+            aiExplanation = null
+            aiStatus = ""
+            status = "Selected event from ${fixture.providerName}. Participant names were prefilled; model statistics are not inferred from fixture names."
+        }
+    }
+
     val selectedSport = SportRegistry.requireById(selectedSportId)
     val metrics = remember(history) { PredictionMetrics.from(history) }
 
@@ -541,6 +653,29 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+        if (selectedFixture != null) {
+            item {
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("SELECTED PROVIDER EVENT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(selectedFixture.competition, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("${selectedFixture.homeTeam} vs ${selectedFixture.awayTeam}")
+                        Text(
+                            "Source: ${selectedFixture.providerName} · Retrieved " +
+                                java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
+                                    .format(java.util.Date(selectedFixture.retrievedAtEpochMs)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "Fixture selection supplies event identity only. xG, ratings, lineups and sport statistics still require verified history or manual verified inputs.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -648,7 +783,7 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
         } else if (selectedSport.availability == ModelAvailability.MODEL_PIPELINE_PENDING) {
             item { SportModelPendingCard(selectedSport) }
         } else {
-            item { SpecialistPredictionCard(selectedSport) }
+            item { SpecialistPredictionCard(selectedSport, selectedFixture) }
         }
         item { SportInsightsCard(selectedSport) }
         item { OddsPayoutToolsCard() }

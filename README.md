@@ -80,7 +80,10 @@ The prediction forms do not silently infer missing statistics from AI-generated 
 
 ### Odds and market analysis
 
-- The Odds API v4 integration supports sport-key discovery and current head-to-head odds retrieval.
+- The Odds API v4 integration supports sport-key discovery, current head-to-head odds retrieval and direct Dashboard fixture synchronization.
+- The Odds API adapter maps supported event/sport keys, bookmaker markets and timestamped decimal-price observations into the local fixture cache.
+- Imported fixture cards can be opened directly in the Prediction Lab; source, retrieval time, competition and participants are retained and displayed.
+- Event selection pre-fills participant names only. It does not invent xG, ratings, lineups or other model features; those still require verified historical data or independently checked inputs.
 - Event matching is exact; bookmaker quotes are associated with the selected event/market.
 - Quote timestamps and stale-data warnings are retained for display.
 - No-vig implied probabilities, overround, fair prices, probability edge and expected return per unit stake can be calculated.

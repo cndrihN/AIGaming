@@ -15,7 +15,8 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 - Individual-game analysis playbook for each category.
 - No-vig market comparison and expected-return calculation, gated by evidence quality and an explicit model-calibration status. Current app inputs are not independently verified, and the model is not calibration-approved.
 - Configurable OpenAI-compatible API settings and encrypted local API-key storage.
-- Initial The Odds API v4 H2H adapter, sport-key discovery, encrypted odds-feed credential storage, exact event matching, response-driven bookmaker cards and hypothetical payout calculation. Current feed coverage and PNG operator availability are not the same thing.
+- Initial The Odds API v4 H2H adapter, sport-key discovery, encrypted odds-feed credential storage, exact event matching, response-driven bookmaker cards and hypothetical payout calculation.
+- Direct Dashboard synchronization from the configured The Odds API sport key into the local timestamped fixture/price cache; imported event cards now open the Prediction Lab and prefill participant names without fabricating model statistics. Current feed coverage and PNG operator availability are not the same thing.
 - Added an HTTPS licensed-history gateway client with explicit historical-results and app-display entitlement checks; upstream Sportradar/SportsDataIO credentials remain server-side.
 - Added named OpenAI-compatible profiles with independent encrypted credential slots, active-profile selection, profile deletion and migration of the previous single-provider settings.
 - Added explicit JSON alias mapping input, licensed history sync controls, canonical event/result ingestion, a local verified football-history cache and a Prediction Lab route that derives venue-adjusted xG through FootballPredictionInputFactory when both teams resolve. Manual xG remains the fallback and unresolved identities are never guessed.
