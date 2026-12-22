@@ -647,7 +647,7 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
         } else if (selectedSport.availability == ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE) {
             item { EloPredictionLabCard(selectedSport) }
         } else {
-            item { SportModelPendingCard(selectedSport) }
+            item { SportScenarioPredictionCard(selectedSport) }
         }
 
         if (selectedSport.id == "football") {
