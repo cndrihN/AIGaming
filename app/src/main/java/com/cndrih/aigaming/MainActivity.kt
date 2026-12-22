@@ -571,6 +571,7 @@ private fun OddsChip(label: String, value: String, modifier: Modifier = Modifier
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PredictionsScreen(
     modifier: Modifier = Modifier,
