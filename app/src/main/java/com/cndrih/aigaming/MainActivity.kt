@@ -1047,7 +1047,11 @@ private fun CurrencyConversionCard() {
                             loading = true
                             status = "Fetching latest PGK reference rates…"
                             try {
-                                val latest = CurrencyRateClient().fetch("PGK")
+                                val fxKey = SecureApiKeyStore(context.applicationContext).read("currencyapi")
+                                val fxPrefs = context.getSharedPreferences("fx_provider_settings", Context.MODE_PRIVATE)
+                                val cadence = fxPrefs.getLong("expected_refresh_seconds", 3_600L)
+                                val latest = if (!fxKey.isNullOrBlank()) CurrencyApiRateClient().fetch(fxKey, "PGK", cadence)
+                                    else CurrencyRateClient().fetch("PGK")
                                 cache.save(latest)
                                 snapshot = latest
                                 calculateCurrent()
@@ -1145,11 +1149,13 @@ private fun CurrencyConversionCard() {
             }
             TextButton(onClick = {
                 runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.exchangerate-api.com")))
+                    val url = if (snapshot?.provider == "currencyapi.com") "https://currencyapi.com/" else "https://www.exchangerate-api.com"
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
-            }) { Text("Rates supplied by ExchangeRate-API") }
+            }) { Text(if (snapshot?.provider == "currencyapi.com") "Rates supplied by currencyapi.com" else "Rates supplied by ExchangeRate-API") }
             Text(
-                "The free open-access feed updates once per day and requires attribution. These are reference rates, not tick-by-tick FX quotes or guaranteed bank/operator payout rates. Decimal betting odds are ratios and are not currency-converted; monetary stakes and returns are.",
+                if (snapshot?.provider == "currencyapi.com") "Using configured currencyapi plan cadence. Published timestamps are authoritative; the selected plan may refresh hourly, every 15 minutes or every 60 seconds. Reference rates are not guaranteed bookmaker/bank settlement rates."
+                else "The free ExchangeRate-API feed updates once per day and requires attribution. Add a currencyapi key in Settings for more frequent reference rates. Decimal betting odds are ratios and are not currency-converted; monetary stakes and returns are.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1677,6 +1683,11 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
     var oddsApiStatus by remember { mutableStateOf("No Odds API connection tested in this session.") }
     var oddsApiTesting by remember { mutableStateOf(false) }
     var oddsApiSports by remember { mutableStateOf<List<com.cndrih.aigaming.data.OddsApiSport>>(emptyList()) }
+    val fxPrefs = remember { context.getSharedPreferences("fx_provider_settings", Context.MODE_PRIVATE) }
+    var fxApiKey by remember { mutableStateOf("") }
+    var fxCadence by remember { mutableStateOf(fxPrefs.getLong("expected_refresh_seconds", 3_600L).toString()) }
+    var fxMenuExpanded by remember { mutableStateOf(false) }
+    var fxStatus by remember { mutableStateOf("Daily free reference rates remain available as a fallback.") }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -1768,6 +1779,52 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                     ) { Text("Save provider settings") }
                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Keys are encrypted using Android Keystore. Never share screenshots of your API key.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("FOREIGN EXCHANGE RATES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("Optional currencyapi.com integration. Select only the refresh cadence included in your purchased plan. The daily free feed remains the fallback.")
+                    OutlinedTextField(
+                        value = fxApiKey, onValueChange = { fxApiKey = it },
+                        label = { Text("currencyapi API key (blank keeps saved key)") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Box {
+                        OutlinedButton(onClick = { fxMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Plan refresh cadence: " + when (fxCadence) {
+                                "60" -> "60 seconds (Medium+)"
+                                "900" -> "15 minutes (Pro)"
+                                else -> "Hourly (Small)"
+                            })
+                        }
+                        DropdownMenu(expanded = fxMenuExpanded, onDismissRequest = { fxMenuExpanded = false }) {
+                            listOf("3600" to "Hourly · Small", "900" to "15 minutes · Pro", "60" to "60 seconds · Medium+").forEach { (seconds, label) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = { fxCadence = seconds; fxMenuExpanded = false })
+                            }
+                        }
+                    }
+                    Button(onClick = {
+                        try {
+                            val cadence = fxCadence.toLongOrNull()
+                            require(cadence in listOf(60L, 900L, 3_600L)) { "Select a supported plan cadence." }
+                            if (fxApiKey.isNotBlank()) SecureApiKeyStore(context.applicationContext).save(fxApiKey.trim(), "currencyapi")
+                            fxPrefs.edit().putLong("expected_refresh_seconds", cadence!!).apply()
+                            fxApiKey = ""
+                            fxStatus = "FX provider settings saved. Credentials are encrypted on this device."
+                        } catch (error: Exception) { fxStatus = error.message ?: "Could not save FX settings." }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Save FX provider settings") }
+                    OutlinedButton(onClick = {
+                        SecureApiKeyStore(context.applicationContext).clear("currencyapi")
+                        fxApiKey = ""
+                        fxStatus = "currencyapi key removed. Daily fallback remains available."
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Remove currencyapi key") }
+                    Text(fxStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Published pricing: Small $12.99/month hourly; Pro $29.99/month every 15 minutes; Medium $69.99/month every 60 seconds. Verify current terms and PGK coverage before subscribing.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
