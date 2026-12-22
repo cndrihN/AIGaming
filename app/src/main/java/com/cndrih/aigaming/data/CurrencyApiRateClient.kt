@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.time.Instant
 import java.util.Locale
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit
  * the timestamp in the response remains authoritative. A requested cadence is not a guarantee.
  */
 class CurrencyApiRateClient(
+    private val baseUrl: String = "https://api.currencyapi.com",
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(18, TimeUnit.SECONDS)
@@ -31,10 +33,10 @@ class CurrencyApiRateClient(
         }
         val base = baseCode.trim().uppercase(Locale.US)
         require(base.matches(Regex("[A-Z]{3}"))) { "Use a three-letter ISO 4217 currency code." }
-        val url = okhttp3.HttpUrl.Builder()
-            .scheme("https")
-            .host("api.currencyapi.com")
-            .addPathSegments("v3/latest")
+        val url = baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.also { require(it.build().isHttps) { "Currency API endpoint must use HTTPS." } }
+            ?.addPathSegments("v3/latest")
             .addQueryParameter("base_currency", base)
             .build()
         val request = Request.Builder()
