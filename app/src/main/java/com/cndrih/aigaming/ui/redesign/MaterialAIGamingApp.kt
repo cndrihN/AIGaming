@@ -159,6 +159,10 @@ fun MaterialAIGamingApp(
         scope.launch {
             isRefreshing = true
             val data = withContext(Dispatchers.IO) {
+                val retentionHours = preferences.getInt("cache_expiry_hours", 6).coerceIn(1, 24)
+                runCatching {
+                    fixtureStore.pruneStaleCache(retentionHours.toLong() * 60L * 60L * 1000L)
+                }
                 Triple(
                     runCatching { fixtureStore.upcoming(limit = 500) }.getOrDefault(emptyList()),
                     runCatching { historyStore.recent(1000) }.getOrDefault(emptyList()),
@@ -288,9 +292,10 @@ fun MaterialAIGamingApp(
                     onClearExpiredCache = {
                         scope.launch {
                             val removed = withContext(Dispatchers.IO) {
-                                runCatching { fixtureStore.pruneBefore(System.currentTimeMillis()) }.getOrDefault(0)
+                                runCatching { fixtureStore.clearCache() }.getOrDefault(0)
                             }
-                            cacheStatus = "Removed " + removed + " expired fixture records. Prediction history was preserved."
+                            fixtures = emptyList()
+                            cacheStatus = "Cleared " + removed + " cached fixture records and their quote observations. Prediction history was preserved."
                             refreshKey++
                         }
                     },
@@ -1027,11 +1032,11 @@ private fun SettingsScreen(
                         )
                     }
                 }
-                Text("Expiry preference is saved for future background refreshes. Existing prediction history is retained.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Cached fixture snapshots older than this duration are removed on app refresh. Saved prediction history is retained.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = onClearExpiredCache) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Clear expired fixture cache")
+                    Text("Clear fixture cache")
                 }
                 if (cacheStatus.isNotBlank()) Text(cacheStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
