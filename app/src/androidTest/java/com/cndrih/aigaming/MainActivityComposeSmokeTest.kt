@@ -27,20 +27,20 @@ class MainActivityComposeSmokeTest {
 
     @Test
     fun sportsCatalogueDisplaysAllSupportedCategories() {
-        composeRule.onNodeWithText("Sports").performClick()
+        composeRule.onNodeWithContentDescription("Sports").performClick()
         composeRule.onNodeWithText("36 supported sports and competitions").assertExists()
     }
 
     @Test
     fun strategiesScreenShowsResponsibleEducationalGuidance() {
-        composeRule.onNodeWithText("Strategies").performClick()
+        composeRule.onNodeWithContentDescription("Strategies").performClick()
         composeRule.onNodeWithText("Recommended Strategies").assertExists()
         composeRule.onNodeWithText("AI Strategy Insights").assertExists()
     }
 
     @Test
     fun statisticsScreenUsesRecordedPredictionHistory() {
-        composeRule.onNodeWithText("Statistics").performClick()
+        composeRule.onNodeWithContentDescription("Statistics").performClick()
         composeRule.onNodeWithText("Prediction accuracy").assertExists()
         composeRule.onNodeWithText("7 days").assertExists()
     }
