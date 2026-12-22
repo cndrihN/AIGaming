@@ -12,6 +12,7 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 - Individual-game analysis playbook for each category.
 - No-vig market comparison and expected-return calculation, gated by evidence quality and an explicit model-calibration status. Current app inputs are not independently verified, and the model is not calibration-approved.
 - Configurable OpenAI-compatible API settings and encrypted local API-key storage.
+- Initial The Odds API v4 H2H adapter, sport-key discovery, encrypted odds-feed credential storage, exact event matching, response-driven bookmaker cards and hypothetical payout calculation. Current feed coverage and PNG operator availability are not the same thing.
 
 ## Milestones
 
