@@ -50,14 +50,14 @@ These implementations are a mixture of dedicated sport engines and shared model 
 
 The Prediction Lab now exposes a pairwise scenario workflow for every catalogue entry. Where a dedicated sport engine is not yet connected to the Prediction Lab, the UI uses a clearly labelled shared scenario baseline with sport-specific feature descriptions and configurable rating, recent-form, matchup, condition, sample-size and freshness inputs. This workflow produces **pairwise scenario estimates only**; it does not claim outright race/tournament probabilities, score/set/round projections or production calibration. Virtual Sports intentionally fails closed until audited simulation rules, versioning and sufficient verified history are available.
 
-### Team and player profiles
+### Teams, players and background AI web research
 
-- The dashboard includes a Teams & Players hub for the selected sport and configured sports-data provider.
-- Team cards show provider-supplied badges, competition, country, ranking, recent form and available standings fields.
-- Selecting a team loads its squad. Player avatar cards open a Material bottom sheet with biography fields, season statistics, availability when supplied, and season-by-season career history.
-- The normalized licensed feed contract uses `GET /teams?sport={providerSportCode}` and `GET /players?sport={providerSportCode}&teamId={providerTeamId}`. Responses include `sourceName`, `retrievedAt`, and a `teams` or `players` array. Image URLs are restricted to HTTPS (or the Android emulator loopback).
-- The active OpenAI-compatible profile can generate team/player summaries from the retrieved fields. AI is instructed to identify gaps and must not invent transfers, injuries, appearances or statistics. AI summaries do not modify source records or deterministic prediction probabilities.
-- Team/player data is only as complete and current as the connected provider's licensing, coverage and update cadence. Missing fields remain unavailable rather than being fabricated.
+- The Teams & Players hub is available for the currently selected sport. It does not require separately configured team or player endpoint paths.
+- The active OpenAI-compatible model receives read-only functions for web search, recent-news search and image search. AIGaming executes those calls on background I/O dispatchers and feeds source-linked results back to the model.
+- Team results are displayed as cards. Selecting a team can launch a second AI research request for its current squad. Player avatar cards open a Material bottom sheet containing sourced biography details, current/recent statistics, career or season history, availability when explicitly reported, and source-page links.
+- The model is instructed to prefer official leagues, clubs and governing bodies, distinguish publication dates from event dates, call out stale or conflicting information, and leave unverified fields blank. AI-extracted profiles are research summaries, not official player registers.
+- A Brave Search API key is stored encrypted with Android Keystore and is used only by AIGaming's read-only web and image retrieval functions. The active model key remains separate. The selected model endpoint must support OpenAI Chat Completions tool/function calling.
+- Search coverage and portrait availability depend on the web-search plan and indexed sources. The app does not bypass authentication, paywalls, robots restrictions or provider display rights.
 
 ### Historical sports data
 
@@ -84,11 +84,13 @@ The Prediction Lab now exposes a pairwise scenario workflow for every catalogue 
 
 - OpenAI-compatible Chat Completions client.
 - Multiple named AI provider profiles with configurable endpoint, model ID, API key, custom API-key header/prefix and active-profile selection.
+- Team and player lookup with AI web/news/image-search tool calls and source-linked profiles.
+- AI currency quote research with deterministic on-device conversion arithmetic; no currency conversion API integration.
 - Connection testing, profile selection and deletion.
 - API credentials are encrypted using Android Keystore-backed AES-GCM storage.
 - Configurable sports-feed provider profiles and licensed-history gateway settings.
 - The Odds API credential settings.
-- Currency conversion with PGK as the base currency, daily exchange-rate client/cache and optional CurrencyAPI credential/cadence configuration.
+- AI-assisted currency research via the same read-only web-search functions. The AI extracts a sourced reference quote; AIGaming validates the pair/rate and performs the amount calculation locally. No dedicated third-party FX conversion API or FX API key is used.
 
 Upstream paid sports-provider credentials should be managed according to each provider's terms. For production deployments, use a licensed server-side gateway where provider keys must not be distributed in the Android package.
 
@@ -98,7 +100,7 @@ Upstream paid sports-provider credentials should be managed according to each pr
 - Prediction history and settled-outcome evaluation foundations.
 - Accuracy and Brier-score reporting.
 - Multi-class calibration diagnostics for the shared team-sport baseline, including Brier score, log loss, accuracy and reliability bins.
-- Currency conversion calculator and cached exchange-rate data.
+- Currency converter with web-researched reference rates, source links, retrieved/rate dates, locally calculated results and stale-rate warnings.
 
 Model evaluation utilities do not by themselves establish production accuracy. No claim of professional-grade predictive performance is made: representative licensed datasets, chronological backtests, calibration studies and prospective monitoring are still required.
 
