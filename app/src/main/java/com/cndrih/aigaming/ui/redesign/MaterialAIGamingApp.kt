@@ -372,9 +372,7 @@ fun MaterialAIGamingApp(
                 )
             }
         }
-    }
-
-    if (showSearch) {
+        if (showSearch) {
         AlertDialog(
             onDismissRequest = { showSearch = false },
             title = { Text("Search AIGaming") },
@@ -394,6 +392,7 @@ fun MaterialAIGamingApp(
                 TextButton(onClick = { searchQuery = ""; showSearch = false }) { Text("Clear") }
             }
         )
+        }
     }
 }
 
