@@ -1,0 +1,51 @@
+package com.cndrih.aigaming
+
+import com.cndrih.aigaming.domain.ModelAvailability
+import com.cndrih.aigaming.domain.SportCategoryType
+import com.cndrih.aigaming.domain.SportModelFamily
+import com.cndrih.aigaming.domain.SportRegistry
+import org.junit.Assert.*
+import org.junit.Test
+
+class SportRegistryTest {
+    @Test fun catalogueContainsAllCategoriesInSuppliedOrder() {
+        assertEquals(36, SportRegistry.all.size)
+        assertEquals(listOf(
+            "American Football", "Australian Rules", "Bandy", "Baseball", "Basketball",
+            "Boxing", "Cricket", "Cycling", "Darts", "Esports", "Floorball", "Football",
+            "Formula 1", "Futsal", "Gaelic Sports", "Golf", "Greyhounds", "Handball",
+            "Hockey", "Horse Racing", "Ice Hockey", "Lacrosse", "MMA", "Motor Sports",
+            "Rugby Union", "Sailing", "Snooker", "Speedway", "Table Tennis", "Tennis",
+            "Trotting", "UEFA Champions League", "Virtual Sports", "Volleyball",
+            "Water Polo", "Winter Sports"
+        ), SportRegistry.all.map { it.displayName })
+    }
+
+    @Test fun idsAreUniqueAndProviderCodesPresent() {
+        assertEquals(SportRegistry.all.size, SportRegistry.all.map { it.id }.toSet().size)
+        assertTrue(SportRegistry.all.all { it.providerSportCode.isNotBlank() })
+    }
+
+    @Test fun uefaIsACompetitionUnderFootball() {
+        val uefa = SportRegistry.requireById("uefa-champions-league")
+        assertEquals(SportCategoryType.COMPETITION, uefa.categoryType)
+        assertEquals("football", uefa.providerSportCode)
+        assertEquals(SportModelFamily.TEAM_SCORE, uefa.modelFamily)
+    }
+
+    @Test fun onlyFootballIsMarkedAsCurrentlyImplemented() {
+        assertEquals(listOf("football"), SportRegistry.all.filter {
+            it.availability == ModelAvailability.FOOTBALL_BASELINE
+        }.map { it.id })
+        assertTrue(SportRegistry.all.filter { it.id != "football" }.all {
+            it.availability == ModelAvailability.MODEL_PIPELINE_PENDING
+        })
+    }
+
+    @Test fun unknownCategoryIsRejected() {
+        try {
+            SportRegistry.requireById("not-a-sport")
+            fail("Unknown category must not silently fall back.")
+        } catch (_: IllegalArgumentException) { }
+    }
+}
