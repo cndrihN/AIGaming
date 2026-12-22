@@ -1,5 +1,7 @@
 package com.cndrih.aigaming
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -15,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -24,87 +27,48 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun TeamsPlayersHub(
-    sport: String,
-    provider: SportsProviderProfile,
-    providerApiKey: String?
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+@Composable
+fun TeamsPlayersHub(sport: String) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val client = remember { TeamPlayerDataClient() }
-    var teams by remember(provider.id, sport) { mutableStateOf<List<TeamProfile>>(emptyList()) }
-    var players by remember { mutableStateOf<List<PlayerProfile>>(emptyList()) }
-    var selectedTeam by remember { mutableStateOf<TeamProfile?>(null) }
-    var selectedPlayer by remember { mutableStateOf<PlayerProfile?>(null) }
-    var query by remember { mutableStateOf("") }
-    var loadingTeams by remember { mutableStateOf(false) }
-    var loadingPlayers by remember { mutableStateOf(false) }
-    var source by remember { mutableStateOf<String?>(null) }
-    var retrievedAt by remember { mutableStateOf<Long?>(null) }
-    var status by remember { mutableStateOf("Sync a licensed team and squad feed to browse verified profiles.") }
-    var aiInsight by remember { mutableStateOf<String?>(null) }
-    var aiLoading by remember { mutableStateOf(false) }
+    var mode by rememberSaveable(sport) { mutableStateOf("teams") }
+    var query by rememberSaveable(sport) { mutableStateOf("") }
+    var report by remember { mutableStateOf<AiSportsResearchReport?>(null) }
+    var selectedEntity by remember { mutableStateOf<SportsResearchEntity?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Search the web for current teams, squads and player profiles.") }
 
-    fun loadTeams() {
-        scope.launch {
-            loadingTeams = true
-            status = "Loading current teams…"
-            try {
-                val snapshot = client.fetchTeams(provider, providerApiKey, sport)
-                teams = snapshot.records
-                source = snapshot.sourceName
-                retrievedAt = snapshot.retrievedAtEpochMs
-                selectedTeam = null
-                players = emptyList()
-                status = if (teams.isEmpty()) "The provider returned no teams for this sport." else "${teams.size} teams loaded."
-            } catch (error: Exception) {
-                status = error.message ?: "Unable to load teams."
-            } finally { loadingTeams = false }
+    fun research() {
+        if (query.isBlank()) {
+            status = "Enter a team, player or competition to research."
+            return
         }
-    }
-
-    fun loadSquad(team: TeamProfile) {
-        selectedTeam = team
-        players = emptyList()
-        aiInsight = null
         scope.launch {
-            loadingPlayers = true
-            status = "Loading ${team.name} squad…"
+            loading = true
+            status = "AI is searching current web pages, news and profile images in the background…"
+            report = null
             try {
-                val snapshot = client.fetchPlayers(provider, providerApiKey, sport, team.id)
-                players = snapshot.records
-                source = snapshot.sourceName
-                retrievedAt = snapshot.retrievedAtEpochMs
-                status = if (players.isEmpty()) "No squad records were returned for ${team.name}." else "${players.size} squad members loaded."
+                val aiStore = AiProviderProfileStore(context.applicationContext).also { it.ensureLegacyProfile() }
+                val aiProfile = aiStore.activeProfile() ?: error("Add an OpenAI-compatible AI profile in Settings.")
+                val aiKey = aiStore.apiKey(aiProfile.id) ?: error("Save an API key for the active AI profile.")
+                val webKey = SecureApiKeyStore(context.applicationContext).read("brave_search")
+                    ?: error("Add a Brave Search API key in Settings to enable AI web research.")
+                val result = AiSportsResearchAgent().research(
+                    config = AiProviderConfig(aiProfile.baseUrl, aiProfile.model, aiKey, aiProfile.apiKeyHeader, aiProfile.apiKeyPrefix),
+                    braveApiKey = webKey,
+                    sport = sport,
+                    query = query.trim(),
+                    mode = mode
+                )
+                report = result
+                status = "Research complete · " + result.entities.size + " verified profile cards · " +
+                    result.sources.size + " source pages · " + result.toolCalls + " web tool calls."
             } catch (error: Exception) {
-                status = error.message ?: "Unable to load this squad."
-            } finally { loadingPlayers = false }
-        }
-    }
-
-    fun generateTeamInsight() {
-        val team = selectedTeam ?: return
-        scope.launch {
-            aiLoading = true
-            aiInsight = null
-            try {
-                val store = AiProviderProfileStore(context.applicationContext).also { it.ensureLegacyProfile() }
-                val profile = store.activeProfile() ?: error("Add an OpenAI-compatible AI profile in Settings.")
-                val key = store.apiKey(profile.id) ?: error("Save an API key for the active AI profile.")
-                val rosterFacts = players.joinToString("\n") {
-                    "${it.name}; position=${it.position ?: "unknown"}; appearances=${it.appearances ?: "unknown"}; goals=${it.goals ?: "unknown"}; assists=${it.assists ?: "unknown"}; availability=${it.availability ?: "unknown"}"
-                }
-                val prompt = "Sport: $sport\nTeam: ${team.name}\nCompetition: ${team.competition ?: "unknown"}\nForm: ${team.form ?: "unknown"}\nPlayed/W-D-L: ${team.played ?: "unknown"}/${team.wins ?: "unknown"}-${team.draws ?: "unknown"}-${team.losses ?: "unknown"}\nSquad facts:\n$rosterFacts\n\nSummarise only the supplied verified facts, notable data gaps and what additional information is needed for a fair performance assessment. Do not invent injuries, transfers, rankings, results or statistics; do not predict a guaranteed winner or recommend a wager."
-                aiInsight = OpenAiCompatibleClient().complete(
-                    AiProviderConfig(profile.baseUrl, profile.model, key, profile.apiKeyHeader, profile.apiKeyPrefix),
-                    "You are a cautious sports data analyst. Treat the supplied feed as the only evidence and explicitly identify missing or stale information.",
-                    prompt
-                ).text
-            } catch (error: Exception) {
-                aiInsight = error.message ?: "AI analysis could not be generated."
-            } finally { aiLoading = false }
+                status = error.message ?: "The AI research request failed."
+            } finally {
+                loading = false
+            }
         }
     }
 
@@ -116,205 +80,185 @@ fun TeamsPlayersHub(
                 }
                 Column(Modifier.weight(1f)) {
                     Text("TEAMS & PLAYERS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Squads, profiles and player history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Live web research and player profiles", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
-                OutlinedButton(onClick = { loadTeams() }, enabled = !loadingTeams) {
-                    Text(if (loadingTeams) "Syncing…" else "Sync")
-                }
+                if (loading) CircularProgressIndicator(modifier = Modifier.size(25.dp), strokeWidth = 2.dp)
             }
-            Text("Live profiles come from your selected sports-data provider. No sample players or fabricated statistics are displayed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (loadingTeams || loadingPlayers) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            if (teams.isNotEmpty()) {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it },
-                    label = { Text("Search teams") }, singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-                Text("TEAMS · ${teams.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(selected = mode == "teams", onClick = { mode = "teams"; report = null }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Teams") }
+                SegmentedButton(selected = mode == "players", onClick = { mode = "players"; report = null }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Players") }
+            }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (mode == "teams") "Team, league or competition" else "Player name or team squad") },
+                placeholder = { Text(if (mode == "teams") "e.g. Premier League teams" else "e.g. Arsenal current squad") },
+                singleLine = true
+            )
+            Button(onClick = { research() }, enabled = !loading && query.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text(if (loading) "Researching…" else "Research current " + mode)
+            }
+            if (loading) {
+                repeat(2) {
+                    Surface(Modifier.fillMaxWidth().height(74.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {}
+                }
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            report?.let { data ->
+                if (data.summary.isNotBlank()) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                        Text(data.summary, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Text(if (mode == "teams") "TEAMS FOUND · ${data.entities.size}" else "PLAYERS FOUND · ${data.entities.size}",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(teams.filter { it.name.contains(query, true) || (it.competition?.contains(query, true) == true) }, key = { it.id }) { team ->
-                        TeamProfileCard(team, selectedTeam?.id == team.id) { loadSquad(team) }
-                    }
-                }
-            }
-            selectedTeam?.let { team ->
-                HorizontalDivider()
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(team.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(listOfNotNull(team.competition, team.country).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    TextButton(onClick = { generateTeamInsight() }, enabled = !aiLoading && !loadingPlayers) {
-                        Text(if (aiLoading) "Analysing…" else "AI insight")
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TeamMetric("Rank", team.rank?.toString() ?: "—")
-                    TeamMetric("Played", team.played?.toString() ?: "—")
-                    TeamMetric("W-D-L", listOfNotNull(team.wins, team.draws, team.losses).takeIf { it.size == 3 }?.joinToString("-") ?: "—")
-                    TeamMetric("Points", team.points?.toString() ?: "—")
-                }
-                if (!team.form.isNullOrBlank()) Text("Recent form: ${team.form}", style = MaterialTheme.typography.bodyMedium)
-                if (aiInsight != null) Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Text(aiInsight!!, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
-                }
-                Text("SQUAD · ${players.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                if (loadingPlayers) {
-                    repeat(3) { Surface(Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {} }
-                } else if (players.isEmpty()) {
-                    Text("Choose Sync or select this team again to retrieve its squad.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(players, key = { it.id }) { player ->
-                            PlayerAvatarCard(player) { selectedPlayer = player }
+                    items(data.entities, key = { it.id }) { entity ->
+                        if (entity.kind == "team") {
+                            ResearchTeamCard(entity) {
+                                query = entity.name + " current squad players"
+                                mode = "players"
+                                report = null
+                                research()
+                            }
+                        } else {
+                            ResearchPlayerCard(entity) { selectedEntity = entity }
                         }
                     }
                 }
+                Text("SOURCES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                data.sources.forEach { source ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        TextButton(
+                            onClick = {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.url))) }
+                                    .onFailure { status = "Could not open source page on this device." }
+                            },
+                            contentPadding = PaddingValues(0.dp)
+                        ) { Text(source.title.ifBlank { source.domain }, maxLines = 2) }
+                        Text(source.domain + (source.fetchedAtEpochMs?.let {
+                            " · fetched " + SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date(it))
+                        } ?: ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text("Retrieved at " + SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(data.retrievedAtEpochMs)) +
+                    " · Sources can be incomplete or stale; confirm important team news with official sources.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (source != null && retrievedAt != null) {
-                Text("Source: $source · Updated ${SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(retrievedAt!!))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text("Live search requires the web-search key and an OpenAI-compatible model that supports Chat Completions tool calling. Research is read-only and never bypasses site access controls.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
-    selectedPlayer?.let { player ->
-        ModalBottomSheet(onDismissRequest = { selectedPlayer = null }) {
-            PlayerDetailSheet(
-                player = player,
-                teamName = selectedTeam?.name.orEmpty(),
-                sourceName = source.orEmpty(),
-                onAiInsight = {
-                    scope.launch {
-                        aiLoading = true
-                        aiInsight = null
-                        try {
-                            val store = AiProviderProfileStore(context.applicationContext).also { it.ensureLegacyProfile() }
-                            val profile = store.activeProfile() ?: error("Add an AI profile in Settings.")
-                            val key = store.apiKey(profile.id) ?: error("Save an API key for the active AI profile.")
-                            val facts = buildString {
-                                append("Player: ${player.name}\nTeam: ${selectedTeam?.name ?: "unknown"}\nSport: $sport\nPosition: ${player.position ?: "unknown"}\nAge: ${player.age ?: "unknown"}\nNationality: ${player.nationality ?: "unknown"}\nSeason appearances/goals/assists: ${player.appearances ?: "unknown"}/${player.goals ?: "unknown"}/${player.assists ?: "unknown"}\n")
-                                player.history.forEach { append("${it.season}: team=${it.team ?: "unknown"}, apps=${it.appearances ?: "unknown"}, goals=${it.goals ?: "unknown"}, assists=${it.assists ?: "unknown"}\n") }
-                            }
-                            aiInsight = OpenAiCompatibleClient().complete(
-                                AiProviderConfig(profile.baseUrl, profile.model, key, profile.apiKeyHeader, profile.apiKeyPrefix),
-                                "You analyse sports player records conservatively. Use only supplied facts. Never fabricate career history, injury status, awards or statistics.",
-                                facts + "\nSummarise career trajectory, current season data and important missing fields. Do not make betting recommendations."
-                            ).text
-                        } catch (error: Exception) { aiInsight = error.message ?: "AI analysis failed." }
-                        finally { aiLoading = false }
-                    }
-                },
-                aiLoading = aiLoading,
-                aiInsight = aiInsight
-            )
+    selectedEntity?.let { entity ->
+        ModalBottomSheet(onDismissRequest = { selectedEntity = null }) {
+            ResearchPlayerDetail(entity) { url ->
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    .onFailure { status = "Could not open source page on this device." }
+            }
         }
     }
 }
 
 @Composable
-private fun TeamProfileCard(team: TeamProfile, selected: Boolean, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.width(230.dp).clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = RoundedCornerShape(18.dp)
-    ) {
+private fun ResearchTeamCard(entity: SportsResearchEntity, onClick: () -> Unit) {
+    Card(Modifier.width(240.dp).clickable(onClick = onClick), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (team.logoUrl != null) AsyncImage(team.logoUrl, team.name, Modifier.size(42.dp), contentScale = ContentScale.Fit)
-                else Surface(Modifier.size(42.dp), shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Box(contentAlignment = Alignment.Center) { Text(team.name.take(1).uppercase(), fontWeight = FontWeight.Bold) }
+                if (entity.avatarUrl != null) AsyncImage(entity.avatarUrl, entity.name,
+                    Modifier.size(48.dp), contentScale = ContentScale.Fit)
+                else Surface(Modifier.size(48.dp), shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Groups, null) }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(team.name, fontWeight = FontWeight.Bold, maxLines = 2)
-                    Text(team.shortName ?: team.competition ?: "Team profile", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(entity.name, fontWeight = FontWeight.Bold, maxLines = 2)
+                    Text(entity.subtitle ?: "Team profile", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Rank ${team.rank ?: "—"}", style = MaterialTheme.typography.labelSmall)
-                Text("Form ${team.form ?: "—"}", style = MaterialTheme.typography.labelSmall)
-            }
-            Text("Tap to open squad", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            entity.recentForm?.let { Text("Recent form: " + it, style = MaterialTheme.typography.bodySmall) }
+            entity.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 4) }
+            Text("Research squad  →", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
 
 @Composable
-private fun TeamMetric(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun PlayerAvatarCard(player: PlayerProfile, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.width(112.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (player.avatarUrl != null) {
-                AsyncImage(player.avatarUrl, player.name, Modifier.size(68.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+private fun ResearchPlayerCard(entity: SportsResearchEntity, onClick: () -> Unit) {
+    Card(Modifier.width(126.dp).clickable(onClick = onClick), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (entity.avatarUrl != null) {
+                AsyncImage(entity.avatarUrl, entity.name, Modifier.size(72.dp).clip(CircleShape), contentScale = ContentScale.Crop)
             } else {
-                Surface(Modifier.size(68.dp), shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Person, null, modifier = Modifier.size(36.dp)) }
+                Surface(Modifier.size(72.dp), shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Person, null, modifier = Modifier.size(38.dp)) }
                 }
             }
-            Text(player.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 2)
-            Text(listOfNotNull(player.number?.let { "#$it" }, player.position).joinToString(" · ").ifBlank { "Player" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(entity.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 2)
+            Text(entity.position ?: entity.teamName ?: "Player", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlayerDetailSheet(
-    player: PlayerProfile,
-    teamName: String,
-    sourceName: String,
-    onAiInsight: () -> Unit,
-    aiLoading: Boolean,
-    aiInsight: String?
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun ResearchPlayerDetail(entity: SportsResearchEntity, onOpenSource: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (player.avatarUrl != null) AsyncImage(player.avatarUrl, player.name, Modifier.size(88.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            if (entity.avatarUrl != null) AsyncImage(entity.avatarUrl, entity.name,
+                Modifier.size(88.dp).clip(CircleShape), contentScale = ContentScale.Crop)
             else Surface(Modifier.size(88.dp), shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Person, null, modifier = Modifier.size(46.dp)) }
             }
             Column(Modifier.weight(1f)) {
-                Text(player.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(listOfNotNull(player.position, teamName.takeIf { it.isNotBlank() }).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-                Text(player.nationality ?: "Nationality not supplied", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(entity.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(listOfNotNull(entity.position, entity.teamName, entity.subtitle).distinct().joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall)
+                Text(listOfNotNull(entity.nationality, entity.age).joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        entity.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        entity.availability?.let {
+            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                Text("Availability: " + it, Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        entity.recentForm?.let {
+            Text("Recent form: " + it, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (entity.stats.isNotEmpty()) {
+            HorizontalDivider()
+            Text("CURRENT / REPORTED STATISTICS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            entity.stats.forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(row.label, style = MaterialTheme.typography.bodySmall)
+                    Text(row.value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        if (entity.history.isNotEmpty()) {
+            HorizontalDivider()
+            Text("CAREER & SEASON HISTORY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            entity.history.forEach { row ->
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(row.period, fontWeight = FontWeight.SemiBold)
+                    Text(row.description, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         HorizontalDivider()
-        Text("PLAYER PROFILE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            TeamMetric("Number", player.number?.toString() ?: "—")
-            TeamMetric("Age", player.age?.toString() ?: "—")
-            TeamMetric("Height", player.heightCm?.let { "$it cm" } ?: "—")
-            TeamMetric("Weight", player.weightKg?.let { "$it kg" } ?: "—")
-        }
-        Text("Season statistics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            TeamMetric("Apps", player.appearances?.toString() ?: "—")
-            TeamMetric("Goals", player.goals?.toString() ?: "—")
-            TeamMetric("Assists", player.assists?.toString() ?: "—")
-            TeamMetric("Minutes", player.minutesPlayed?.toString() ?: "—")
-        }
-        Text("Availability: ${player.availability ?: "Not supplied by provider"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Career / season history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (player.history.isEmpty()) Text("No career history was returned by the provider.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        player.history.forEach { row ->
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(row.season + (row.team?.let { " · $it" } ?: ""), fontWeight = FontWeight.SemiBold)
-                Text("Apps ${row.appearances ?: "—"} · Goals ${row.goals ?: "—"} · Assists ${row.assists ?: "—"} · Minutes ${row.minutes ?: "—"}", style = MaterialTheme.typography.bodySmall)
-                if (row.from != null || row.to != null) Text("Period: ${row.from ?: "?"} – ${row.to ?: "present"}", style = MaterialTheme.typography.labelSmall)
+        Text("SOURCE PAGES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        entity.sourceUrls.forEachIndexed { index, url ->
+            TextButton(onClick = { onOpenSource(url) }, contentPadding = PaddingValues(0.dp)) {
+                Text("Open source ${index + 1}", maxLines = 1)
             }
-            HorizontalDivider()
         }
-        TextButton(onClick = onAiInsight, enabled = !aiLoading) { Text(if (aiLoading) "Generating AI analysis…" else "Analyse player with AI") }
-        aiInsight?.let { Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Text(it, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) } }
-        Text("Source: ${sourceName.ifBlank { "Unknown" }} · Profile fields reflect the provider response; unavailable fields are not inferred.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Profile details are AI-extracted summaries of web sources, not an official player register. Verify availability, injuries and statistics before relying on them.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
