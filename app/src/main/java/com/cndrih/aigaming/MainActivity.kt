@@ -245,6 +245,15 @@ private fun DashboardScreen(
     val upcoming = visible.filterNot { it in live }
 
     LaunchedEffect(refreshToken) { if (refreshToken > 0) refresh() }
+    LaunchedEffect(sport, selectedProfile?.id) {
+        if (selectedProfile != null) {
+            refresh()
+            while (true) {
+                delay(5 * 60 * 1000L)
+                refresh()
+            }
+        }
+    }
 
     if (profileName != null) {
         ModalBottomSheet(onDismissRequest = { profileName = null }) {
