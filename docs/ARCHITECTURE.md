@@ -23,11 +23,11 @@ AIGaming is a native Android sports intelligence application. The Android client
 3. **Validate:** reject duplicate IDs, impossible scores, invalid odds, stale snapshots and mismatched competitions; retain source, retrieval time and original event IDs.
 4. **Build features:** compute venue-specific attack/defence rates, recency-weighted form and player availability only when the source supports those fields.
 5. **Estimate sport-specific skill:** player-rating categories may use the uncertainty-adjusted Elo head-to-head baseline; it accepts rating uncertainty, sample size and data age. The rating updater is zero-sum and supports draws for rating updates. This baseline does not yet model surface, sets, maps, rounds or sport-specific scoring.\n5a. **Estimate xG:** use competition home/away scoring baselines and shrinkage-adjusted team strengths. Current FootballStrengthEstimator is a transparent baseline, not a trained or calibrated model.
-6. **Calculate probabilities:** feed xG into the Poisson scoreline engine. Add separate models for other sports rather than reusing football assumptions.
-7. **Benchmark:** remove bookmaker overround before comparing market probabilities. Never treat odds as independent evidence if the model already consumes the same market data.
-8. **Explain:** send only relevant, non-secret, source-labelled evidence and already-calculated probabilities to the configured AI model. Constrain it to explain, not fabricate or alter results.
-9. **Record:** persist a timestamped immutable prediction snapshot with model version, feature window, provider provenance and eventual settled outcome.
-10. **Evaluate:** use time-ordered walk-forward backtesting, calibration, Brier score, log loss and market baselines. Keep training and evaluation periods separate.
+7. **Calculate probabilities:** feed xG into the Poisson scoreline engine. Add separate models for other sports rather than reusing football assumptions.
+8. **Benchmark:** remove bookmaker overround before comparing market probabilities. Never treat odds as independent evidence if the model already consumes the same market data.
+9. **Explain:** send only relevant, non-secret, source-labelled evidence and already-calculated probabilities to the configured AI model. Constrain it to explain, not fabricate or alter results.
+10. **Record:** persist a timestamped immutable prediction snapshot with model version, feature window, provider provenance and eventual settled outcome.
+11. **Evaluate:** use time-ordered walk-forward backtesting, calibration, Brier score, log loss and market baselines. Keep training and evaluation periods separate.
 
 ## AI provider contract
 - Support OpenAI-compatible /chat/completions endpoints with configurable base URL, model ID, API key, authorization header and prefix.
