@@ -617,14 +617,16 @@ private fun HomeDashboardScreen(
             if (loading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
             }
-            if (refreshMessage.isNotBlank()) {
-                RefreshStatusCard(refreshMessage, refreshIsError, onRefresh)
-            }
-            if (shownMatches.isEmpty()) {
-                if (loading) {
-                    com.cndrih.aigaming.ShimmerSkeletonCard(lines = 4, showLeadingAvatar = true)
-                    com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3)
-                } else {
+        }
+        if (refreshMessage.isNotBlank()) {
+            item { RefreshStatusCard(refreshMessage, refreshIsError, onRefresh) }
+        }
+        if (shownMatches.isEmpty()) {
+            if (loading) {
+                item { com.cndrih.aigaming.ShimmerSkeletonCard(lines = 4, showLeadingAvatar = true) }
+                item { com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3) }
+            } else {
+                item {
                     EmptyCard(
                         title = "No verified fixtures found yet",
                         body = "AIGaming only shows events whose participants and date are supported by retrieved public sources. Refresh to search again.",
@@ -745,14 +747,15 @@ private fun SportsScreen(
                         Text("Refresh")
                     }
                 }
-                if (refreshMessage.isNotBlank()) {
-                    RefreshStatusCard(refreshMessage, refreshIsError, onRefresh)
-                }
-                if (loading && fixtures.isEmpty()) {
-                    com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3, showLeadingAvatar = true)
-                    com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3, showLeadingAvatar = true)
-                }
-                Spacer(Modifier.height(10.dp))
+            }
+            if (refreshMessage.isNotBlank()) {
+                item { RefreshStatusCard(refreshMessage, refreshIsError, onRefresh) }
+            }
+            if (loading && fixtures.isEmpty()) {
+                item { com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3, showLeadingAvatar = true) }
+                item { com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3, showLeadingAvatar = true) }
+            }
+            item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("All", "Live", "Upcoming").forEach { filter ->
                         FilterChip(
@@ -902,7 +905,10 @@ private fun PredictionsFeedScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            if (refreshMessage.isNotBlank()) RefreshStatusCard(refreshMessage, refreshIsError, onRefresh)
+            if (refreshMessage.isNotBlank()) {
+                RefreshStatusCard(refreshMessage, refreshIsError, onRefresh)
+                Spacer(Modifier.height(8.dp))
+            }
             Text(
                 "Predictions based on AI-extracted evidence and the saved sport-aware model runs.",
                 style = MaterialTheme.typography.bodyMedium,
