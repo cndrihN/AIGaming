@@ -7,7 +7,7 @@ AIGaming is a native Android sports intelligence application. The Android client
 - The dashboard catalogue follows the complete 36-entry category list supplied for bet365, in its supplied order.
 - Every category has a stable ID, provider sport code, model family, model approach and primary market metadata in `SportRegistry`.
 - UEFA Champions League is represented as a football competition category, not a standalone sport. The current generic fixture-feed contract does not yet support competition filters, so the UI does not pretend that a football feed is UEFA-only.
-- Football is the only category currently marked as having an implemented statistical baseline. Other entries are model-routing specifications, not claims that calibrated predictors already exist. Each family requires its own feature pipeline, sport-specific settlement rules, backtesting and calibration before predictions are enabled.
+- Football has a transparent Poisson/xG domain baseline. Tennis, table tennis, darts and snooker have a generic uncertainty-adjusted Elo head-to-head baseline. These are initial model baselines, not calibrated production predictions; they do not yet include sport-specific inputs such as court surface, serve/return, map/leg/frame/round formats, player form or event-level features. Other entries remain model-routing specifications. Each family requires its own feature pipeline, sport-specific settlement rules, provider data, backtesting and calibration before a production readiness claim.
 
 ## Layers
 - **Presentation:** Jetpack Compose + Material 3 screens for dashboard, fixture details, prediction lab, insights and settings; dark/light themes and green accent.
@@ -22,7 +22,7 @@ AIGaming is a native Android sports intelligence application. The Android client
 2. **Normalize:** map provider-specific schemas to canonical IDs, competition/season identifiers, UTC timestamps, event status and units.
 3. **Validate:** reject duplicate IDs, impossible scores, invalid odds, stale snapshots and mismatched competitions; retain source, retrieval time and original event IDs.
 4. **Build features:** compute venue-specific attack/defence rates, recency-weighted form and player availability only when the source supports those fields.
-5. **Estimate xG:** use competition home/away scoring baselines and shrinkage-adjusted team strengths. Current FootballStrengthEstimator is a transparent baseline, not a trained or calibrated model.
+5. **Estimate sport-specific skill:** player-rating categories may use the uncertainty-adjusted Elo head-to-head baseline; it accepts rating uncertainty, sample size and data age. The rating updater is zero-sum and supports draws for rating updates. This baseline does not yet model surface, sets, maps, rounds or sport-specific scoring.\n5a. **Estimate xG:** use competition home/away scoring baselines and shrinkage-adjusted team strengths. Current FootballStrengthEstimator is a transparent baseline, not a trained or calibrated model.
 6. **Calculate probabilities:** feed xG into the Poisson scoreline engine. Add separate models for other sports rather than reusing football assumptions.
 7. **Benchmark:** remove bookmaker overround before comparing market probabilities. Never treat odds as independent evidence if the model already consumes the same market data.
 8. **Explain:** send only relevant, non-secret, source-labelled evidence and already-calculated probabilities to the configured AI model. Constrain it to explain, not fabricate or alter results.
