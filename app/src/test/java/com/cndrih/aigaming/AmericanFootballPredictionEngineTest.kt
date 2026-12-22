@@ -28,10 +28,12 @@ class AmericanFootballPredictionEngineTest {
 
     @Test fun combinesOffenseAndOpponentDefenseAcrossExpectedDrives() {
         val result = AmericanFootballPredictionEngine.predict(input())
-        assertEquals(25.3, result.expectedHomePoints, 1e-9)
+        // Home: mean(2.4 offensive, 2.2 opponent defense) * 11 drives + 1.5 home field.
+        assertEquals(26.8, result.expectedHomePoints, 1e-9)
+        // Away: mean(2.0 offensive, 1.8 opponent defense) * 11 drives.
         assertEquals(20.9, result.expectedAwayPoints, 1e-9)
-        assertEquals(46.2, result.expectedTotalPoints, 1e-9)
-        assertEquals(4.4, result.expectedPointMargin, 1e-9)
+        assertEquals(47.7, result.expectedTotalPoints, 1e-9)
+        assertEquals(5.9, result.expectedPointMargin, 1e-9)
     }
 
     @Test fun turnoversSpecialTeamsAndRosterAdjustExpectedScore() {
