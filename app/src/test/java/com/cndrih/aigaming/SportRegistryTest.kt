@@ -50,8 +50,9 @@ class SportRegistryTest {
         assertEquals(ModelAvailability.AUSTRALIAN_RULES_BASELINE, SportRegistry.requireById("australian-rules").availability)
         assertEquals(ModelAvailability.CRICKET_FORMAT_BASELINES, SportRegistry.requireById("cricket").availability)
         assertEquals(ModelAvailability.HOCKEY_BASELINE, SportRegistry.requireById("hockey").availability)
+        listOf("bandy", "floorball", "futsal", "handball", "ice-hockey", "lacrosse", "water-polo").forEach { id -> assertEquals(ModelAvailability.TEAM_SPORT_RATE_BASELINE, SportRegistry.requireById(id).availability) }
         assertTrue(SportRegistry.all.filter {
-            it.id !in setOf("football", "american-football", "australian-rules", "baseball", "basketball", "rugby-union", "cricket", "hockey", "darts", "snooker", "table-tennis", "tennis")
+            it.id !in setOf("football", "american-football", "australian-rules", "baseball", "basketball", "rugby-union", "cricket", "hockey", "bandy", "floorball", "futsal", "handball", "ice-hockey", "lacrosse", "water-polo", "darts", "snooker", "table-tennis", "tennis")
         }.all { it.availability == ModelAvailability.MODEL_PIPELINE_PENDING })
     }
 
