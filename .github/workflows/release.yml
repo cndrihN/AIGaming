@@ -65,6 +65,9 @@ jobs:
           (cd release-output && sha256sum *.apk *.aab > SHA256SUMS.txt)
       - name: Verify install and in-place upgrade on API 35 emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Keep release verification working on runners without hardware KVM.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
