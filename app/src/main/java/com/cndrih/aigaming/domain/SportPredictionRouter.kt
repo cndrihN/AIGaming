@@ -21,4 +21,20 @@ object SportPredictionRouter {
         }
         return EloRatingPredictionEngine.predict(input)
     }
+
+    fun predictBasketball(
+        sportId: String,
+        input: BasketballPredictionInput,
+        totalPointsLine: Double? = null
+    ): BasketballPredictionResult {
+        val sport = SportRegistry.requireById(sportId)
+        require(sport.categoryType == SportCategoryType.SPORT && sport.id == "basketball") {
+            "${sport.displayName} is not the basketball model route."
+        }
+        require(sport.availability == ModelAvailability.BASKETBALL_BASELINE) {
+            "The basketball baseline is not enabled for ${sport.displayName}."
+        }
+        return BasketballPredictionEngine.predict(input, totalPointsLine)
+    }
+
 }
