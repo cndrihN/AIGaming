@@ -10,7 +10,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RugbyUnionPredictionEngineTest {
-    private fun input(**: Unit = Unit) = RugbyUnionPredictionInput(
+    private fun input() = RugbyUnionPredictionInput(
         homeTeam = "Home XV", awayTeam = "Away XV",
         homeAttackPointsPer22Entry = 4.8, homeDefencePointsAllowedPer22Entry = 3.6,
         awayAttackPointsPer22Entry = 4.0, awayDefencePointsAllowedPer22Entry = 4.4,
