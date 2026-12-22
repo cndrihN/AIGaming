@@ -309,7 +309,7 @@ class AiSportsResearchAgent(
         val queries = linkedSetOf<String>()
         var callCount = 0
         var answer: String? = null
-        repeat(MAX_ROUNDS) {
+        for (round in 0 until MAX_ROUNDS) {
             val response = requestModel(config, messages, callCount < MAX_TOOLS)
             val choice = response.optJSONArray("choices")?.optJSONObject(0)
                 ?: throw IllegalStateException("AI provider returned no completion choice.")
@@ -318,7 +318,7 @@ class AiSportsResearchAgent(
             val calls = assistant.optJSONArray("tool_calls")
             if (calls == null || calls.length() == 0 || callCount >= MAX_TOOLS) {
                 answer = assistant.optString("content").takeIf { it.isNotBlank() }
-                return@repeat
+                break
             }
             messages.put(assistant)
             for (index in 0 until calls.length()) {
