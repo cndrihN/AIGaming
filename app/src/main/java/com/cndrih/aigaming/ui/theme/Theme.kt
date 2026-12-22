@@ -3,6 +3,7 @@ package com.cndrih.aigaming.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -23,6 +24,8 @@ private val DarkColors = darkColorScheme(
     onPrimaryContainer = TextDark,
     secondary = GreenPrimary,
     onSecondary = Color(0xFF003B18),
+    secondaryContainer = Color(0xFF174D2A),
+    onSecondaryContainer = Color(0xFFD0F8D8),
     background = Ink,
     onBackground = TextDark,
     surface = SurfaceDark,
@@ -42,6 +45,8 @@ private val LightColors = lightColorScheme(
     onPrimaryContainer = Color(0xFF00210C),
     secondary = GreenPrimary,
     onSecondary = Color(0xFF003B18),
+    secondaryContainer = Color(0xFFD0F8D8),
+    onSecondaryContainer = Color(0xFF00210C),
     background = SurfaceLight,
     onBackground = TextLight,
     surface = Color(0xFFFFFFFF),
@@ -67,13 +72,19 @@ fun AIGamingTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
     val view = LocalView.current
     val activity = view.context.findActivity()
     if (activity != null && !view.isInEditMode) {
+        val systemBarColor = MaterialTheme.colorScheme.background.toArgb()
         SideEffect {
             WindowCompat.getInsetsController(activity.window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme
             }
-            activity.window.statusBarColor = Color.Transparent.toArgb()
-            activity.window.navigationBarColor = Color.Transparent.toArgb()
+            activity.window.statusBarColor = systemBarColor
+            activity.window.navigationBarColor = systemBarColor
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                // Prevent Android's automatic contrast scrim from tinting app system bars.
+                activity.window.isStatusBarContrastEnforced = false
+                activity.window.isNavigationBarContrastEnforced = false
+            }
         }
     }
 
