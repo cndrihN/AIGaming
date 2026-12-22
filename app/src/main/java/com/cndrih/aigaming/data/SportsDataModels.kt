@@ -41,7 +41,8 @@ data class SportsFixture(
     val startAtEpochMs: Long,
     val status: String,
     val sourceUpdatedAtEpochMs: Long,
-    val odds: List<SportsMarketQuote>
+    val odds: List<SportsMarketQuote>,
+    val sourceUrls: List<String> = emptyList()
 )
 
 data class SportsFeedSnapshot(
