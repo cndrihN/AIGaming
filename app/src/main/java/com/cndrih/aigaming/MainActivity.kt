@@ -50,6 +50,7 @@ import com.cndrih.aigaming.data.AiProviderProfile
 import com.cndrih.aigaming.data.AiProviderProfileStore
 import com.cndrih.aigaming.data.OpenAiCompatibleClient
 import com.cndrih.aigaming.data.AiCurrencyRateStore
+import com.cndrih.aigaming.data.AiCurrencyMath
 import com.cndrih.aigaming.data.AiSportsResearchAgent
 import com.cndrih.aigaming.data.BraveWebResearchClient
 import com.cndrih.aigaming.data.PredictionHistoryStore
