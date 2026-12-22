@@ -112,8 +112,52 @@ Participant and competition aliases are exact after Unicode/diacritic, case and 
 5. Preserve provider-verified events/results in the canonical event store. Exact participant and competition alias resolution creates freshness-stamped multi-sport records retaining participant role, provider metrics, competition/season identity and source provenance.
 6. Feed only verified, finished football matches into the existing competition/season/venue-aware Poisson history aggregator.
 7. Rugby Union can build model inputs only when the gateway supplies `attack_points_per_22_entry`, `defence_points_allowed_per_22_entry` and `entries_per_match` for role-matched participants. Optional set-piece, discipline and roster adjustments are accepted. Missing values are not inferred from final scores, and history unavailable before the selected fixture kickoff is excluded.
-8. Other sport families still require sport-specific result-to-feature adapters and settlement logic; a generic verified record is not itself a calibrated model.
+8. Other sport families now have canonical required-metric profiles and a generic validated feature-snapshot adapter. These profiles are contracts for gateway normalization, not proof that a named provider publishes those exact metrics. Every adapter requires all declared fields for both participants. They still need provider-by-provider mapping/unit verification, settlement logic and connection to each specialist prediction engine; a generic feature snapshot is not itself a calibrated model.
 9. Save the exact event IDs and source snapshot used by each prediction for reproducibility.
+
+## Sport metric normalization contract
+
+The Android feature adapter currently requires these normalized numeric keys for a complete event. The gateway is responsible for documenting each source field, denominator, period, unit, sign convention, participant role and conversion. A metric must be omitted when the licensed source does not publish a defensible equivalent. Do not substitute a similarly named statistic without a reviewed mapping.
+
+| Sport ID | Required normalized metric keys |
+|---|---|
+| american-football | `offensive_epa_per_play`, `defensive_epa_allowed_per_play`, `plays_per_game`, `turnovers_per_game` |
+| australian-rules | `scoring_shots_per_game`, `inside_50s_per_game`, `clearances_per_game`, `contested_possessions_per_game` |
+| bandy | `goals_for_per_game`, `goals_against_per_game`, `shots_on_goal_per_game` |
+| baseball | `runs_created_per_game`, `starting_pitcher_era`, `bullpen_era`, `on_base_plus_slugging` |
+| basketball | `offensive_rating`, `defensive_rating`, `possessions_per_game` |
+| boxing | `significant_strikes_landed_per_minute`, `significant_strike_accuracy`, `takedown_defence`, `finish_rate` |
+| cricket | `batting_runs_per_innings`, `batting_strike_rate`, `bowling_economy`, `wickets_per_innings` |
+| cycling | `normalized_power_wkg`, `climbing_power_wkg`, `fatigue_index` |
+| darts | `three_dart_average`, `checkout_percentage`, `first_nine_average` |
+| esports | `map_win_rate`, `round_differential_per_map`, `side_adjusted_win_rate`, `roster_continuity` |
+| floorball | `goals_for_per_game`, `goals_against_per_game`, `shots_on_goal_per_game`, `power_play_conversion` |
+| formula-1 | `qualifying_gap_seconds`, `long_run_pace_seconds`, `tyre_degradation_per_lap`, `pit_stop_seconds` |
+| futsal | `goals_for_per_game`, `goals_against_per_game`, `shot_conversion_rate`, `turnovers_per_game` |
+| gaelic-sports | `goals_per_game`, `points_per_game`, `possessions_per_game`, `turnovers_per_game` |
+| golf | `strokes_gained_tee_to_green`, `strokes_gained_putting`, `scoring_average`, `driving_accuracy` |
+| greyhounds | `sectional_time_seconds`, `early_speed_rating`, `trap_adjusted_win_rate`, `track_time_seconds` |
+| handball | `attack_efficiency`, `defence_efficiency_allowed`, `goalkeeper_save_rate`, `turnovers_per_game` |
+| hockey | `shots_on_goal_per_game`, `penalty_corner_conversion`, `goals_for_per_game`, `goalkeeper_save_percentage` |
+| horse-racing | `speed_rating`, `class_rating`, `pace_rating`, `draw_adjusted_win_rate` |
+| ice-hockey | `expected_goals_for_per60`, `expected_goals_against_per60`, `save_percentage`, `special_teams_rate` |
+| lacrosse | `offensive_efficiency`, `faceoff_win_rate`, `shots_on_goal_per_game`, `goalkeeper_save_percentage` |
+| mma | `significant_strikes_landed_per_minute`, `takedown_accuracy`, `takedown_defence`, `submission_attempts_per_15` |
+| motor-sports | `qualifying_gap_seconds`, `race_pace_seconds`, `reliability_rate`, `pit_stop_seconds` |
+| rugby-union | `attack_points_per_22_entry`, `defence_points_allowed_per_22_entry`, `entries_per_match` |
+| sailing | `boat_speed_upwind`, `boat_speed_downwind`, `start_efficiency`, `penalty_rate` |
+| snooker | `breaks_over_50_per_frame`, `pot_success_rate`, `safety_success_rate`, `long_pot_success_rate` |
+| speedway | `heat_points_per_ride`, `gate_position_advantage`, `track_adjusted_win_rate`, `start_reaction_seconds` |
+| table-tennis | `points_won_on_serve`, `points_won_on_return`, `unforced_errors_per_game`, `first_attack_win_rate` |
+| tennis | `service_points_won`, `return_points_won`, `break_points_saved_rate`, `surface_adjusted_elo` |
+| trotting | `sectional_time_seconds`, `gait_fault_rate`, `start_method_rating`, `driver_win_rate` |
+| volleyball | `sideout_efficiency`, `serve_ace_rate`, `block_points_per_set`, `opponent_attack_efficiency` |
+| water-polo | `goals_per_possession`, `exclusion_conversion_rate`, `goalkeeper_save_rate`, `shots_per_game` |
+| winter-sports | `discipline_adjusted_time_seconds`, `course_fit_rating`, `weather_adjustment_index`, `equipment_rating` |
+
+Football remains on its dedicated xG feature pipeline. Virtual Sports remains blocked. These 33 profiles are metric contracts only: they do not assert that any selected provider supplies the metrics, and do not certify a model as trained or calibrated.
+
+The generic walk-forward evaluation interface evaluates one sport at a time, excludes equal-kickoff and future events from prior training, and reports accuracy, multiclass Brier score, log loss and top-prediction reliability bins/ECE. Temperature scaling is fit through a separate calibration-observation API with a minimum sample count. The runner must be supplied a sport-specific probability-model implementation; no real sport's production backtest or calibration is claimed complete merely because the utility exists.
 
 ## Operational controls
 

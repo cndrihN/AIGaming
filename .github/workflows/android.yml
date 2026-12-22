@@ -53,6 +53,22 @@ jobs:
             fi
           done
           exit 1
+      - name: Run Compose UI tests on Android 11 (API 30) emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86
+          profile: pixel_2
+          script: gradle --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
+      - name: Run Compose UI tests on Android 15 (API 35) emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: gradle --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4

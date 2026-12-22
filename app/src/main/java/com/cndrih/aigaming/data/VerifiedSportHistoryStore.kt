@@ -9,6 +9,16 @@ import com.cndrih.aigaming.domain.VerifiedSportParticipantResult
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class VerifiedSportHistoryPage(
+    val records: List<VerifiedSportHistoryRecord>,
+    val offset: Int,
+    val pageSize: Int,
+    val totalCount: Int
+) {
+    val hasMore: Boolean get() = offset + records.size < totalCount
+    val nextOffset: Int get() = offset + records.size
+}
+
 /** Local cache for alias-resolved, licence-checked multi-sport history and provider metrics. */
 class VerifiedSportHistoryStore(context: Context) : SQLiteOpenHelper(
     context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION
@@ -78,6 +88,26 @@ class VerifiedSportHistoryStore(context: Context) : SQLiteOpenHelper(
             }
         }
         return result
+    }
+
+
+    /** Bounded page of verified historical provider results. */
+    fun pageForSport(sportId: String, pageSize: Int = 50, offset: Int = 0): VerifiedSportHistoryPage {
+        require(sportId.matches(Regex("[a-z0-9-]{2,64}"))) { "Sport ID is invalid." }
+        require(pageSize in 1..100) { "Page size must be between 1 and 100." }
+        require(offset in 0..1_000_000) { "History offset is out of range." }
+        val records = mutableListOf<VerifiedSportHistoryRecord>()
+        readableDatabase.query(
+            RECORDS, arrayOf("record_json"), "sport_id = ?", arrayOf(sportId),
+            null, null,
+            "starts_at DESC, source_updated_at DESC, provider_id ASC, provider_event_id ASC",
+            "$pageSize OFFSET $offset"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                runCatching { decode(cursor.getString(0)) }.getOrNull()?.let(records::add)
+            }
+        }
+        return VerifiedSportHistoryPage(records, offset, pageSize, countForSport(sportId))
     }
 
     fun countForSport(sportId: String): Int {

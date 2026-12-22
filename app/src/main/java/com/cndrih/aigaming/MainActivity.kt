@@ -1695,9 +1695,15 @@ private fun formatPercent(value: Double): String =
 @Composable
 private fun InsightsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val records = remember { PredictionHistoryStore(context.applicationContext).recent(1000) }
+    val historyStore = remember { PredictionHistoryStore(context.applicationContext) }
+    val records = remember { historyStore.recent(1000) }
     val metrics = remember(records) { PredictionMetrics.from(records) }
     val settledCount = metrics.settledCount
+    val initialPage = remember { historyStore.page(offset = 0, pageSize = 20) }
+    var visibleRecords by remember { mutableStateOf(initialPage.records) }
+    var nextOffset by remember { mutableIntStateOf(initialPage.nextOffset) }
+    var totalRecords by remember { mutableIntStateOf(initialPage.totalCount) }
+    var hasMore by remember { mutableStateOf(initialPage.hasMore) }
 
     LazyColumn(
         modifier.fillMaxSize(),
@@ -1710,13 +1716,13 @@ private fun InsightsScreen(modifier: Modifier = Modifier) {
         }
         item {
             Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
-        defaultElevation = 0.dp,
-        pressedElevation = 0.dp,
-        focusedElevation = 0.dp,
-        hoveredElevation = 0.dp,
-        draggedElevation = 0.dp,
-        disabledElevation = 0.dp
-    )) {
+                defaultElevation = 0.dp,
+                pressedElevation = 0.dp,
+                focusedElevation = 0.dp,
+                hoveredElevation = 0.dp,
+                draggedElevation = 0.dp,
+                disabledElevation = 0.dp
+            )) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("VERIFIED OUTCOME TRACKING", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text("$settledCount settled scenarios", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1740,15 +1746,153 @@ private fun InsightsScreen(modifier: Modifier = Modifier) {
         }
         item {
             Text("Recent scenarios", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            if (records.isEmpty()) {
+            Text("Showing ${visibleRecords.size} of $totalRecords saved scenarios", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (visibleRecords.isEmpty()) {
                 Text("No saved scenarios yet. Generate one in Prediction Lab.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(records.take(10)) { record ->
+        items(visibleRecords, key = { it.id }) { record ->
             PredictionHistoryCard(record = record, onSettle = {}, allowSettle = false)
+        }
+        if (hasMore) {
+            item {
+                OutlinedButton(
+                    onClick = {
+                        val nextPage = historyStore.page(offset = nextOffset, pageSize = 20)
+                        visibleRecords = visibleRecords + nextPage.records
+                        nextOffset = nextPage.nextOffset
+                        totalRecords = nextPage.totalCount
+                        hasMore = nextPage.hasMore
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Load more prediction results") }
+            }
+        }
+        item { VerifiedSportResultsSection() }
+    }
+}
+
+
+@Composable
+private fun VerifiedSportResultsSection() {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val sports = remember { SportRegistry.all.filter { it.categoryType == SportCategoryType.SPORT } }
+    var selectedSportId by remember { mutableStateOf("football") }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var records by remember { mutableStateOf<List<com.cndrih.aigaming.domain.VerifiedSportHistoryRecord>>(emptyList()) }
+    var nextOffset by remember { mutableIntStateOf(0) }
+    var totalCount by remember { mutableIntStateOf(0) }
+    var hasMore by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(selectedSportId) {
+        loading = true
+        error = null
+        try {
+            val page = withContext(Dispatchers.IO) {
+                val store = VerifiedSportHistoryStore(context)
+                try { store.pageForSport(selectedSportId, pageSize = 20, offset = 0) }
+                finally { store.close() }
+            }
+            records = page.records
+            nextOffset = page.nextOffset
+            totalCount = page.totalCount
+            hasMore = page.hasMore
+        } catch (failure: Exception) {
+            error = failure.message ?: "Could not load verified results."
+            records = emptyList()
+            nextOffset = 0
+            totalCount = 0
+            hasMore = false
+        } finally {
+            loading = false
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Verified historical results", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Browse licensed, exact-alias-resolved provider results. Each page loads at most 20 records.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box {
+            OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(sports.firstOrNull { it.id == selectedSportId }?.displayName ?: "Select sport")
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                sports.forEach { sport ->
+                    DropdownMenuItem(text = { Text(sport.displayName) }, onClick = {
+                        selectedSportId = sport.id
+                        menuExpanded = false
+                    })
+                }
+            }
+        }
+        Text(if (loading) "Loading provider results…" else "Showing ${records.size} of $totalCount cached results",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (!loading && records.isEmpty() && error == null) {
+            Text("No verified results are cached for this sport yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        records.forEach { record ->
+            Card(shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(
+                defaultElevation = 0.dp,
+                pressedElevation = 0.dp,
+                focusedElevation = 0.dp,
+                hoveredElevation = 0.dp,
+                draggedElevation = 0.dp,
+                disabledElevation = 0.dp
+            )) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(record.eventName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(record.startsAtEpochMs)) +
+                            " · " + (record.canonicalCompetitionId ?: "Competition not mapped") +
+                            " · " + (record.seasonId ?: "Season not mapped"),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(record.participants.joinToString("  ·  ") { participant ->
+                        participant.canonicalParticipantId + ": " + (participant.score ?: "score unavailable") +
+                            if (participant.isWinner == true || participant.rank == 1) " ✓" else ""
+                    }, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Source: ${record.sourceId} · updated " +
+                            java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(record.sourceUpdatedAtEpochMs)),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        if (hasMore) {
+            OutlinedButton(
+                enabled = !loading,
+                onClick = {
+                    scope.launch {
+                        loading = true
+                        error = null
+                        try {
+                            val page = withContext(Dispatchers.IO) {
+                                val store = VerifiedSportHistoryStore(context)
+                                try { store.pageForSport(selectedSportId, pageSize = 20, offset = nextOffset) }
+                                finally { store.close() }
+                            }
+                            records = records + page.records
+                            nextOffset = page.nextOffset
+                            totalCount = page.totalCount
+                            hasMore = page.hasMore
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "Could not load the next result page."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (loading) "Loading results…" else "Load more provider results") }
         }
     }
 }
+
 
 @Composable
 private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onDarkModeChange: (Boolean) -> Unit) {
@@ -2268,13 +2412,37 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                     fromEpochMs = from,
                                     toEpochMs = to
                                 )
-                                val (mappedMatches, verifiedRecordCount) = withContext(Dispatchers.IO) {
+                                val (mappedMatches, verifiedRecordCount, featureStatus) = withContext(Dispatchers.IO) {
                                     val verifiedStore = VerifiedSportHistoryStore(context.applicationContext)
                                     try {
                                         val matches = CanonicalEventStore(context.applicationContext).use { store ->
                                             LicensedHistoryIngestionService(store, verifiedStore).ingest(snapshot, aliases)
                                         }
-                                        matches to verifiedStore.countForSport(historySportId.trim())
+                                        val count = verifiedStore.countForSport(historySportId.trim())
+                                        val readiness = if (historySportId.trim() == "football" || historySportId.trim() == "uefa-champions-league") {
+                                            "Football history is available to its dedicated xG adapter; feature eligibility is still competition/season and kickoff-time checked."
+                                        } else {
+                                            runCatching {
+                                                val competition = (aliases.resolve(
+                                                    AliasEntityType.COMPETITION,
+                                                    snapshot.providerId,
+                                                    historyCompetitionId.trim(),
+                                                    historyCompetitionId.trim()
+                                                ) as? AliasResolution.Matched)?.canonicalId
+                                                    ?: throw IllegalArgumentException("The selected competition has no exact canonical alias.")
+                                                val features = com.cndrih.aigaming.domain.SportHistoryFeatureAdapter.build(
+                                                    records = verifiedStore.recordsForSport(historySportId.trim(), 10_000),
+                                                    sportId = historySportId.trim(),
+                                                    competitionId = competition,
+                                                    seasonId = historySeasonId.trim(),
+                                                    asOfEpochMs = System.currentTimeMillis()
+                                                )
+                                                "Sport feature adapter ready: ${features.completeEventCount} complete metric-backed events; " +
+                                                    "${features.backtestEligibleEventCount} contain a verified winner/rank."
+                                            }.getOrElse { "Licence and requested coverage passed, but this sport is not model-ready: " +
+                                                (it.message ?: "required metrics or aliases are missing") }
+                                        }
+                                        Triple(matches, count, readiness)
                                     } finally {
                                         verifiedStore.close()
                                     }
@@ -2287,9 +2455,9 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                         canonicalCompetition, canonicalSeason, snapshot.providerId, snapshot.retrievedAtEpochMs, mappedMatches
                                     )
                                     cachedHistory = FootballHistoryCacheStore(context.applicationContext).latest()
-                                    historyStatus = "Sync complete: ${snapshot.events.size} licensed finished events received; ${mappedMatches.size} Football results and ${verifiedRecordCount} verified multi-sport records cached."
+                                    historyStatus = "Sync complete: ${snapshot.events.size} licensed finished events received; ${mappedMatches.size} Football results and ${verifiedRecordCount} verified multi-sport records cached. ${featureStatus}"
                                 } else if (verifiedRecordCount > 0) {
-                                    historyStatus = "Sync complete: ${snapshot.events.size} licensed finished events received; ${verifiedRecordCount} alias-resolved ${historySportId} history records cached. Prediction fields are populated only when the provider supplies the required sport-specific metrics."
+                                    historyStatus = "Sync complete: ${snapshot.events.size} licensed finished events received; ${verifiedRecordCount} alias-resolved ${historySportId} history records cached. ${featureStatus}"
                                 } else {
                                     historyStatus = "Gateway returned ${snapshot.events.size} finished events, but none passed exact participant/competition alias validation. No unresolved data was sent to a prediction model."
                                 }

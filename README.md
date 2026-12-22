@@ -76,6 +76,8 @@ The prediction forms do not silently infer missing statistics from AI-generated 
 - Canonical result validation and exact participant/competition alias matching; unresolved names are not silently fuzzy-joined.
 - Exact-alias-resolved multi-sport history mapping, a local SQLite cache retaining participant roles, numeric provider metrics, freshness and source attribution, and a football-specific history pipeline.
 - A Rugby Union history-to-feature adapter consumes licensed 22-entry attack/defence/entries metrics and optional set-piece/discipline/roster adjustments. It does not infer these statistics from scorelines and excludes history that was not available before the selected fixture kickoff.
+- Additional sport metric profiles and a strict history-to-feature snapshot adapter are implemented for 33 non-Football, non-Virtual Sports categories. Providers must explicitly normalize the declared keys, units and definitions; missing metrics are rejected, not guessed.
+- Local prediction history and verified provider results now have bounded SQLite page queries, with page-size-20 load-more controls in Insights.
 - Football history aggregation and feature construction can derive venue-aware expected-goals inputs from eligible completed matches.
 
 **Integration status:** the client, ingestion, mapping and storage foundations are implemented, but live licensed provider access is not activated by default. Actual historical coverage depends on a provider account, valid credentials, contractual display rights and configured competition coverage. Do not assume every fixture is already enriched with provider history.
@@ -130,7 +132,7 @@ Local commands:
 ./gradlew :app:testDebugUnitTest
 ```
 
-GitHub Actions workflow: [Android CI](.github/workflows/android.yml). It builds the debug APK, runs unit tests and uploads the APK as a workflow artifact. CI is configured to run for pull requests, pushes to `main` and manual dispatch.
+GitHub Actions workflow: [Android CI](.github/workflows/android.yml). It builds the debug APK, runs unit tests, runs Compose navigation smoke tests on an API 35 emulator and uploads the APK as a workflow artifact. CI is configured to run for pull requests, pushes to `main` and manual dispatch. [Signed release workflow](.github/workflows/release.yml) is triggered by `v*` tags and requires Android signing secrets; see [release readiness](docs/RELEASE_READINESS.md).
 
 ## Current engineering status and next work
 
@@ -143,7 +145,7 @@ Implemented foundations should not be confused with complete production integrat
 5. Validate and improve hand-designed feature weights on representative histories; current baselines are not trained or calibrated.
 6. Add provider-backed lineup, injury, team-news and richer live-event integrations where licensed; continue to verify public odds extraction against operator pages.
 7. Expand persistence, Compose UI, accessibility, security and device-compatibility tests.
-8. Complete physical-device verification, release signing and a production release build.
+8. Complete physical-device verification. The signed APK/AAB workflow is defined but still requires keystore secrets and a version tag before it can produce a signed release.
 
 ## Security and responsible use
 

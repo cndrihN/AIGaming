@@ -13,6 +13,16 @@ import com.cndrih.aigaming.domain.ScoreProbability
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class PredictionHistoryPage(
+    val records: List<PredictionRecord>,
+    val offset: Int,
+    val pageSize: Int,
+    val totalCount: Int
+) {
+    val hasMore: Boolean get() = offset + records.size < totalCount
+    val nextOffset: Int get() = offset + records.size
+}
+
 /** Local-only prediction history. No fixture or prediction data leaves the device. */
 class PredictionHistoryStore(context: Context) : SQLiteOpenHelper(
     context.applicationContext,
@@ -92,6 +102,28 @@ class PredictionHistoryStore(context: Context) : SQLiteOpenHelper(
             while (cursor.moveToNext()) records += cursor.toPredictionRecord()
         }
         return records
+    }
+
+
+    /** Bounded offset page for long local prediction histories. */
+    fun page(offset: Int = 0, pageSize: Int = 25): PredictionHistoryPage {
+        require(offset in 0..1_000_000) { "History offset is out of range." }
+        require(pageSize in 1..100) { "Page size must be between 1 and 100." }
+        val total = count()
+        val records = mutableListOf<PredictionRecord>()
+        readableDatabase.query(
+            TABLE, null, null, null, null, null,
+            "created_at DESC, id DESC", "$pageSize OFFSET $offset"
+        ).use { cursor ->
+            while (cursor.moveToNext()) records += cursor.toPredictionRecord()
+        }
+        return PredictionHistoryPage(records, offset, pageSize, total)
+    }
+
+    fun count(): Int {
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM $TABLE", null).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
     }
 
     fun settle(id: String, outcome: MatchOutcome): Boolean {
