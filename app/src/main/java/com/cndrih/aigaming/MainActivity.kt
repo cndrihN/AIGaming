@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import coil.compose.AsyncImage
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -102,14 +103,14 @@ import com.cndrih.aigaming.ui.theme.GreenPrimary
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent { AIGamingRoot() }
     }
 }
 
 /**
- * Entry point with two experiences:
- * - Sportsbook-style prediction UI (default), modelled on the reference screenshots.
- * - The full statistical prediction lab (existing functionality), reachable via a toggle.
+ * The approved Material 3 sports experience is the default. The preserved statistical
+ * prediction workspace remains accessible from Settings and match analysis.
  */
 @Composable
 private fun AIGamingRoot() {
