@@ -48,6 +48,12 @@ import com.cndrih.aigaming.domain.PredictionRecord
 import com.cndrih.aigaming.domain.SportCategoryType
 import com.cndrih.aigaming.domain.SportRegistry
 import com.cndrih.aigaming.domain.PredictionResult
+import com.cndrih.aigaming.domain.EloContestInput
+import com.cndrih.aigaming.domain.EloContestPrediction
+import com.cndrih.aigaming.domain.ModelAvailability
+import com.cndrih.aigaming.domain.SportDefinition
+import com.cndrih.aigaming.domain.SportPredictionRouter
+import com.cndrih.aigaming.domain.SportRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -445,6 +451,8 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val historyStore = remember { PredictionHistoryStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
+    var selectedSportId by rememberSaveable { mutableStateOf("football") }
+    var sportMenuExpanded by remember { mutableStateOf(false) }
     var aiExplanation by remember { mutableStateOf<String?>(null) }
     var aiStatus by remember { mutableStateOf("") }
     var explaining by remember { mutableStateOf(false) }
@@ -455,7 +463,7 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
     var homeXg by rememberSaveable { mutableStateOf("") }
     var awayXg by rememberSaveable { mutableStateOf("") }
     var status by remember { mutableStateOf("Enter expected goals to run a transparent scenario.") }
-
+    val selectedSport = SportRegistry.requireById(selectedSportId)
     val metrics = remember(history) { PredictionMetrics.from(history) }
 
     LazyColumn(
@@ -465,151 +473,344 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
     ) {
         item {
             Text("Prediction lab", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("An explainable Poisson xG baseline—not a guaranteed outcome.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Choose a sport to see the statistical model currently available for it.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         item {
-            Card(shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("MANUAL SCENARIO INPUT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        AssistChip(onClick = {}, label = { Text("No live feed") })
-                    }
-                    OutlinedTextField(
-                        value = homeTeam,
-                        onValueChange = { homeTeam = it },
-                        label = { Text("Home team") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = awayTeam,
-                        onValueChange = { awayTeam = it },
-                        label = { Text("Away team") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = homeXg,
-                            onValueChange = { homeXg = it },
-                            label = { Text("Home xG") },
-                            supportingText = { Text("0.0–8.0") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = awayXg,
-                            onValueChange = { awayXg = it },
-                            label = { Text("Away xG") },
-                            supportingText = { Text("0.0–8.0") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            try {
-                                val input = PredictionInput(
-                                    homeTeam = homeTeam.trim(),
-                                    awayTeam = awayTeam.trim(),
-                                    homeExpectedGoals = homeXg.toDoubleOrNull()
-                                        ?: throw IllegalArgumentException("Enter a valid home xG value."),
-                                    awayExpectedGoals = awayXg.toDoubleOrNull()
-                                        ?: throw IllegalArgumentException("Enter a valid away xG value."),
-                                    homeMatchesUsed = 0,
-                                    awayMatchesUsed = 0,
-                                    dataAgeMinutes = 0
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SPORT CATEGORY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Box {
+                        OutlinedButton(
+                            onClick = { sportMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(selectedSport.displayName) }
+                        DropdownMenu(
+                            expanded = sportMenuExpanded,
+                            onDismissRequest = { sportMenuExpanded = false }
+                        ) {
+                            SportRegistry.all.forEach { sport ->
+                                DropdownMenuItem(
+                                    text = { Text(sport.displayName) },
+                                    onClick = {
+                                        selectedSportId = sport.id
+                                        sportMenuExpanded = false
+                                    }
                                 )
-                                val result = PredictionEngine.predict(input)
-                                val record = PredictionRecord.create(input, result)
-                                historyStore.save(record)
-                                latest = record
-                                aiExplanation = null
-                                aiStatus = ""
-                                history = historyStore.recent(100)
-                                status = "Scenario calculated and saved locally."
-                            } catch (error: Exception) {
-                                status = error.message ?: "Could not calculate this scenario."
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Generate & save scenario") }
-                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     Text(
-                        "This screen does not fetch fixtures or calculate xG from team data. Results depend entirely on the numbers you enter and are marked LIMITED evidence.",
-                        style = MaterialTheme.typography.bodySmall,
+                        "Model family: ${selectedSport.modelFamily.name.replace('_', ' ')}",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
-        latest?.let { record ->
+        if (selectedSport.id == "football") {
             item {
-                PredictionResultCard(
-                    result = record.result,
-                    homeTeam = record.input.homeTeam,
-                    awayTeam = record.input.awayTeam,
-                    aiExplanation = aiExplanation,
-                    aiStatus = aiStatus,
-                    explaining = explaining,
-                    onExplain = {
-                        scope.launch {
-                            explaining = true
-                            aiStatus = "Requesting a constrained model explanation…"
-                            try {
-                                aiExplanation = requestPredictionExplanation(context, record)
-                                aiStatus = "Explanation generated. The statistical probabilities were not changed."
-                            } catch (error: Exception) {
-                                aiStatus = "AI explanation failed: " + (error.message ?: error.javaClass.simpleName)
-                            } finally {
-                                explaining = false
+                Card(shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("FOOTBALL · POISSON xG BASELINE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            AssistChip(onClick = {}, label = { Text("Manual inputs") })
+                        }
+                        OutlinedTextField(
+                            value = homeTeam,
+                            onValueChange = { homeTeam = it },
+                            label = { Text("Home team") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = awayTeam,
+                            onValueChange = { awayTeam = it },
+                            label = { Text("Away team") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = homeXg,
+                                onValueChange = { homeXg = it },
+                                label = { Text("Home xG") },
+                                supportingText = { Text("0.0–8.0") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = awayXg,
+                                onValueChange = { awayXg = it },
+                                label = { Text("Away xG") },
+                                supportingText = { Text("0.0–8.0") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                try {
+                                    val input = PredictionInput(
+                                        homeTeam = homeTeam.trim(),
+                                        awayTeam = awayTeam.trim(),
+                                        homeExpectedGoals = homeXg.toDoubleOrNull()
+                                            ?: throw IllegalArgumentException("Enter a valid home xG value."),
+                                        awayExpectedGoals = awayXg.toDoubleOrNull()
+                                            ?: throw IllegalArgumentException("Enter a valid away xG value."),
+                                        homeMatchesUsed = 0,
+                                        awayMatchesUsed = 0,
+                                        dataAgeMinutes = 0
+                                    )
+                                    val result = PredictionEngine.predict(input)
+                                    val record = PredictionRecord.create(input, result)
+                                    historyStore.save(record)
+                                    latest = record
+                                    aiExplanation = null
+                                    aiStatus = ""
+                                    history = historyStore.recent(100)
+                                    status = "Scenario calculated and saved locally."
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Could not calculate this scenario."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Generate & save football scenario") }
+                        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "This screen does not fetch fixtures or derive xG from team data. Manually entered values are illustrative and remain LIMITED evidence.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else if (selectedSport.availability == ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE) {
+            item { EloPredictionLabCard(selectedSport) }
+        } else {
+            item { SportModelPendingCard(selectedSport) }
+        }
+
+        if (selectedSport.id == "football") {
+            latest?.let { record ->
+                item {
+                    PredictionResultCard(
+                        result = record.result,
+                        homeTeam = record.input.homeTeam,
+                        awayTeam = record.input.awayTeam,
+                        aiExplanation = aiExplanation,
+                        aiStatus = aiStatus,
+                        explaining = explaining,
+                        onExplain = {
+                            scope.launch {
+                                explaining = true
+                                aiStatus = "Requesting a constrained model explanation…"
+                                try {
+                                    aiExplanation = requestPredictionExplanation(context, record)
+                                    aiStatus = "Explanation generated. The statistical probabilities were not changed."
+                                } catch (error: Exception) {
+                                    aiStatus = "AI explanation failed: " + (error.message ?: error.javaClass.simpleName)
+                                } finally {
+                                    explaining = false
+                                }
                             }
                         }
+                    )
+                }
+            }
+            item {
+                Text("Football prediction history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            if (history.isEmpty()) {
+                item {
+                    Text("Your saved football scenarios will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        history.take(8).forEach { record ->
+                            PredictionHistoryCard(
+                                record = record,
+                                onSettle = { outcome ->
+                                    historyStore.settle(record.id, outcome)
+                                    history = historyStore.recent(100)
+                                }
+                            )
+                        }
                     }
-                )
+                }
             }
-        }
-        item {
-            Text("Local prediction history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-        if (history.isEmpty()) {
             item {
-                Text("Your saved scenarios will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    history.take(8).forEach { record ->
-                        PredictionHistoryCard(
-                            record = record,
-                            onSettle = { outcome ->
-                                historyStore.settle(record.id, outcome)
-                                history = historyStore.recent(100)
-                            }
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("FOOTBALL TRACKING · LAST 100", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("Settled predictions: ${metrics.settledCount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (metrics.accuracy == null) "Accuracy: awaiting settled results"
+                            else "Accuracy: ${formatPercent(metrics.accuracy)}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            if (metrics.brierScore == null) "Brier score: awaiting settled results"
+                            else "Multiclass Brier score: ${String.format(java.util.Locale.US, "%.3f", metrics.brierScore)} (lower is better)",
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
             }
         }
-        item {
-            Card(shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("TRACKING SNAPSHOT · LAST 100", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Settled predictions: ${metrics.settledCount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (metrics.accuracy == null) "Accuracy: awaiting settled results"
-                        else "Accuracy: ${formatPercent(metrics.accuracy)}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        if (metrics.brierScore == null) "Brier score: awaiting settled results"
-                        else "Multiclass Brier score: ${String.format(java.util.Locale.US, "%.3f", metrics.brierScore)} (lower is better)",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+    }
+}
+
+@Composable
+private fun EloPredictionLabCard(sport: SportDefinition) {
+    var participantA by rememberSaveable(sport.id) { mutableStateOf("") }
+    var participantB by rememberSaveable(sport.id) { mutableStateOf("") }
+    var ratingA by rememberSaveable(sport.id) { mutableStateOf("1500") }
+    var ratingB by rememberSaveable(sport.id) { mutableStateOf("1500") }
+    var deviationA by rememberSaveable(sport.id) { mutableStateOf("75") }
+    var deviationB by rememberSaveable(sport.id) { mutableStateOf("75") }
+    var matchesA by rememberSaveable(sport.id) { mutableStateOf("25") }
+    var matchesB by rememberSaveable(sport.id) { mutableStateOf("25") }
+    var dataAge by rememberSaveable(sport.id) { mutableStateOf("30") }
+    var contextAdvantage by rememberSaveable(sport.id) { mutableStateOf("0") }
+    var prediction by remember { mutableStateOf<EloContestPrediction?>(null) }
+    var status by remember { mutableStateOf("Enter verified rating snapshots to calculate a two-outcome baseline.") }
+
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("PLAYER RATING · ELO BASELINE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Two-outcome head-to-head model for ${sport.displayName}.")
+            OutlinedTextField(
+                value = participantA, onValueChange = { participantA = it },
+                label = { Text("Participant A") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = participantB, onValueChange = { participantB = it },
+                label = { Text("Participant B") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = ratingA, onValueChange = { ratingA = it }, label = { Text("A rating") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true, modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = ratingB, onValueChange = { ratingB = it }, label = { Text("B rating") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true, modifier = Modifier.weight(1f)
+                )
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = deviationA, onValueChange = { deviationA = it }, label = { Text("A rating uncertainty") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true, modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = deviationB, onValueChange = { deviationB = it }, label = { Text("B rating uncertainty") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true, modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = matchesA, onValueChange = { matchesA = it }, label = { Text("A rated matches") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true, modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = matchesB, onValueChange = { matchesB = it }, label = { Text("B rated matches") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true, modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = dataAge, onValueChange = { dataAge = it }, label = { Text("Data age · minutes") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true, modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = contextAdvantage, onValueChange = { contextAdvantage = it },
+                    label = { Text("A context advantage") },
+                    supportingText = { Text("Rating points; default 0") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true, modifier = Modifier.weight(1f)
+                )
+            }
+            Button(
+                onClick = {
+                    try {
+                        val input = EloContestInput(
+                            participantA = participantA.trim(),
+                            participantB = participantB.trim(),
+                            ratingA = ratingA.toDoubleOrNull() ?: throw IllegalArgumentException("Enter a valid A rating."),
+                            ratingB = ratingB.toDoubleOrNull() ?: throw IllegalArgumentException("Enter a valid B rating."),
+                            ratingDeviationA = deviationA.toDoubleOrNull() ?: throw IllegalArgumentException("Enter a valid A rating uncertainty."),
+                            ratingDeviationB = deviationB.toDoubleOrNull() ?: throw IllegalArgumentException("Enter a valid B rating uncertainty."),
+                            matchesRatedA = matchesA.toIntOrNull() ?: throw IllegalArgumentException("Enter a valid A match count."),
+                            matchesRatedB = matchesB.toIntOrNull() ?: throw IllegalArgumentException("Enter a valid B match count."),
+                            dataAgeMinutes = dataAge.toIntOrNull() ?: throw IllegalArgumentException("Enter a valid data age."),
+                            participantAContextAdvantage = contextAdvantage.toDoubleOrNull()
+                                ?: throw IllegalArgumentException("Enter a valid context adjustment.")
+                        )
+                        prediction = SportPredictionRouter.predictHeadToHead(sport.id, input)
+                        status = "Calculated from the supplied ratings. Source verification is still required."
+                    } catch (error: Exception) {
+                        prediction = null
+                        status = error.message ?: "Could not calculate this scenario."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Calculate head-to-head probability") }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            prediction?.let { result ->
+                HorizontalDivider()
+                Text("MODELLED WIN PROBABILITY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(participantA.ifBlank { "Participant A" }, style = MaterialTheme.typography.labelMedium)
+                        Text(formatPercent(result.participantAWinProbability), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Text(participantB.ifBlank { "Participant B" }, style = MaterialTheme.typography.labelMedium)
+                        Text(formatPercent(result.participantBWinProbability), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    }
+                }
+                LinearProgressIndicator(
+                    progress = { result.participantAWinProbability.toFloat() },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Evidence: ${result.evidenceQuality.name}", style = MaterialTheme.typography.labelMedium)
+                Text("Model: ${result.modelName}", style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                "This generic Elo baseline uses rating snapshots, uncertainty, sample counts and data age only. It does not yet model court surface, serve/return, legs, frames, sets, player form or event-specific formats. Inputs are not independently verified, and these scenarios are not yet saved to history.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SportModelPendingCard(sport: SportDefinition) {
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("MODEL PIPELINE IN DEVELOPMENT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+            Text(sport.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(sport.modelApproach, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "This category is registered, but a validated statistical prediction engine and provider data pipeline are not available yet. AIGaming will not generate placeholder probabilities for it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text("Planned markets: ${sport.primaryMarkets.joinToString(" · ")}", style = MaterialTheme.typography.labelMedium)
         }
     }
 }
