@@ -118,9 +118,7 @@ private val commonSportIds = listOf("football", "basketball", "tennis", "cricket
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MaterialAIGamingApp(
-    onOpenLab: (StoredSportsFixture?, Boolean) -> Unit = { _, _ -> }
-) {
+fun MaterialAIGamingApp() {
     val context = LocalContext.current
     val preferences = remember(context) {
         context.getSharedPreferences("aigaming_preferences", Context.MODE_PRIVATE)
@@ -301,7 +299,6 @@ fun MaterialAIGamingApp(
                             refreshKey++
                         }
                     },
-                    onOpenAiSettings = { onOpenLab(null, true) }
                 )
                 showAnalysis -> MatchAnalysisScreen(
                     modifier = Modifier.padding(padding),
@@ -310,7 +307,10 @@ fun MaterialAIGamingApp(
                         matchingPrediction(predictions, fixture)
                     },
                     fixtureStore = fixtureStore,
-                    onOpenLab = { onOpenLab(selectedFixture, false) }
+                    onViewPredictions = {
+                        showAnalysis = false
+                        destination = PrimaryDestination.PREDICTIONS
+                    }
                 )
                 destination == PrimaryDestination.HOME -> HomeDashboardScreen(
                     modifier = Modifier.padding(padding),
@@ -330,8 +330,6 @@ fun MaterialAIGamingApp(
                         selectedFixture = null
                         showAnalysis = true
                     },
-                    onOpenAiResearch = { onOpenLab(null, true) },
-                    onOpenLab = { onOpenLab(null, false) },
                     onSeePredictions = { destination = PrimaryDestination.PREDICTIONS }
                 )
                 destination == PrimaryDestination.SPORTS -> SportsScreen(
@@ -461,8 +459,6 @@ private fun HomeDashboardScreen(
     onSeeSports: () -> Unit,
     onFixtureClick: (StoredSportsFixture) -> Unit,
     onPredictionClick: (PredictionRecord) -> Unit,
-    onOpenAiResearch: () -> Unit,
-    onOpenLab: () -> Unit,
     onSeePredictions: () -> Unit
 ) {
     val filteredFixtures = fixtures.filter { fixture ->
@@ -492,8 +488,8 @@ private fun HomeDashboardScreen(
                 EmptyCard(
                     title = "No live fixtures available",
                     body = "Only sourced fixtures are shown here. Connect AI web research or refresh your available data before match cards appear.",
-                    action = "Open AI research settings",
-                    onAction = onOpenAiResearch
+                    action = "Browse Sports",
+                    onAction = onSeeSports
                 )
             }
         }
@@ -527,9 +523,9 @@ private fun HomeDashboardScreen(
             item {
                 EmptyCard(
                     title = "Your model predictions will appear here",
-                    body = "Generate a prediction from verified statistics in the Prediction Lab. The dashboard does not invent probabilities.",
-                    action = "Open Prediction Lab",
-                    onAction = onOpenLab
+                    body = "Saved model predictions appear here when verified inputs are available. The dashboard does not invent probabilities.",
+                    action = "View Predictions",
+                    onAction = onSeePredictions
                 )
             }
         } else {
@@ -982,8 +978,7 @@ private fun SettingsScreen(
     onThemeModeChange: (String) -> Unit,
     preferences: android.content.SharedPreferences,
     cacheStatus: String,
-    onClearExpiredCache: () -> Unit,
-    onOpenAiSettings: () -> Unit
+    onClearExpiredCache: () -> Unit
 ) {
     var automaticCacheClearing by remember { mutableStateOf(preferences.getBoolean("auto_cache_clearing", true)) }
     var liveNotifications by remember { mutableStateOf(preferences.getBoolean("notify_live", true)) }
@@ -1096,16 +1091,12 @@ private fun SettingsScreen(
             }
         }
         item {
-            Text("AI Research & Connections", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("AI Research", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             InfoCard(
-                title = "Configure background AI research",
-                body = "Manage the existing AI model connection and permitted public-web research settings. Research results should retain source links and timestamps. The app does not bypass logins, paywalls or website access restrictions.",
+                title = "Teams and player research",
+                body = "Explore the Sports tab for read-only team, squad and player research. Research results should retain source links and timestamps and respect website access restrictions.",
                 icon = Icons.Rounded.AutoAwesome
             )
-            androidx.compose.material3.Button(
-                onClick = onOpenAiSettings,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Open AI research settings") }
         }
         item {
             Text("Data & Privacy", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1149,7 +1140,7 @@ private fun MatchAnalysisScreen(
     fixture: StoredSportsFixture?,
     prediction: PredictionRecord?,
     fixtureStore: SportsFixtureStore,
-    onOpenLab: () -> Unit
+    onViewPredictions: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val home = fixture?.homeTeam ?: prediction?.input?.homeTeam.orEmpty()
@@ -1200,8 +1191,8 @@ private fun MatchAnalysisScreen(
                         EmptyCard(
                             title = "No model prediction is saved for this fixture",
                             body = "The participant names are available, but verified model inputs are still required. AIGaming will not invent expected goals, form, injuries or probabilities.",
-                            action = "Open Prediction Lab",
-                            onAction = onOpenLab
+                            action = "View Predictions",
+                            onAction = onViewPredictions
                         )
                     }
                 } else {
@@ -1240,8 +1231,8 @@ private fun MatchAnalysisScreen(
                         )
                     }
                     item {
-                        androidx.compose.material3.Button(onClick = onOpenLab, modifier = Modifier.fillMaxWidth()) {
-                            Text("Open full model explanation")
+                        androidx.compose.material3.Button(onClick = onViewPredictions, modifier = Modifier.fillMaxWidth()) {
+                            Text("View saved predictions")
                         }
                     }
                 }
