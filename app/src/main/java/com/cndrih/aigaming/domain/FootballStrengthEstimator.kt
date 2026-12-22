@@ -20,11 +20,11 @@ data class LeagueScoringBaseline(
     val awayGoalsPerMatch: Double
 ) {
     init {
-        require(homeGoalsPerMatch.isFinite() && homeGoalsPerMatch > 0.0) {
-            "League home scoring average must be positive and finite."
+        require(homeGoalsPerMatch.isFinite() && homeGoalsPerMatch >= 0.0) {
+            "League home scoring average must be non-negative and finite."
         }
-        require(awayGoalsPerMatch.isFinite() && awayGoalsPerMatch > 0.0) {
-            "League away scoring average must be positive and finite."
+        require(awayGoalsPerMatch.isFinite() && awayGoalsPerMatch >= 0.0) {
+            "League away scoring average must be non-negative and finite."
         }
     }
 }
@@ -65,31 +65,23 @@ object FootballStrengthEstimator {
         }
         require(dataAgeMinutes >= 0) { "Data age cannot be negative." }
 
-        val homeAttack = smoothedRate(
-            goals = homeTeamHomeStats.goalsFor,
-            matches = homeTeamHomeStats.matches,
-            leagueAverage = league.homeGoalsPerMatch,
-            prior = priorMatches
-        ) / league.homeGoalsPerMatch
-        val homeDefenceConceded = smoothedRate(
-            goals = homeTeamHomeStats.goalsAgainst,
-            matches = homeTeamHomeStats.matches,
-            leagueAverage = league.awayGoalsPerMatch,
-            prior = priorMatches
-        ) / league.awayGoalsPerMatch
+        val homeAttack = relativeStrength(
+            smoothedRate(homeTeamHomeStats.goalsFor, homeTeamHomeStats.matches, league.homeGoalsPerMatch, priorMatches),
+            league.homeGoalsPerMatch
+        )
+        val homeDefenceConceded = relativeStrength(
+            smoothedRate(homeTeamHomeStats.goalsAgainst, homeTeamHomeStats.matches, league.awayGoalsPerMatch, priorMatches),
+            league.awayGoalsPerMatch
+        )
 
-        val awayAttack = smoothedRate(
-            goals = awayTeamAwayStats.goalsFor,
-            matches = awayTeamAwayStats.matches,
-            leagueAverage = league.awayGoalsPerMatch,
-            prior = priorMatches
-        ) / league.awayGoalsPerMatch
-        val awayDefenceConceded = smoothedRate(
-            goals = awayTeamAwayStats.goalsAgainst,
-            matches = awayTeamAwayStats.matches,
-            leagueAverage = league.homeGoalsPerMatch,
-            prior = priorMatches
-        ) / league.homeGoalsPerMatch
+        val awayAttack = relativeStrength(
+            smoothedRate(awayTeamAwayStats.goalsFor, awayTeamAwayStats.matches, league.awayGoalsPerMatch, priorMatches),
+            league.awayGoalsPerMatch
+        )
+        val awayDefenceConceded = relativeStrength(
+            smoothedRate(awayTeamAwayStats.goalsAgainst, awayTeamAwayStats.matches, league.homeGoalsPerMatch, priorMatches),
+            league.homeGoalsPerMatch
+        )
 
         val homeXg = (league.homeGoalsPerMatch * homeAttack * awayDefenceConceded)
             .coerceIn(0.0, MAX_EXPECTED_GOALS)
@@ -111,6 +103,15 @@ object FootballStrengthEstimator {
             evidenceQuality = quality
         )
     }
+
+    /**
+     * A zero league scoring rate can occur in a tiny history sample. There is no
+     * evidence to estimate a relative attack/defence multiplier in that dimension,
+     * so use neutral strength rather than divide by zero or fabricate a signal.
+     * The resulting prediction remains LIMITED because these samples are small.
+     */
+    private fun relativeStrength(smoothedRate: Double, leagueAverage: Double): Double =
+        if (leagueAverage == 0.0) 1.0 else smoothedRate / leagueAverage
 
     private fun smoothedRate(goals: Int, matches: Int, leagueAverage: Double, prior: Double): Double =
         (goals + prior * leagueAverage) / (matches + prior)
