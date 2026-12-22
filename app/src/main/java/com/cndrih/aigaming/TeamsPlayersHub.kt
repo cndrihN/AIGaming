@@ -123,7 +123,7 @@ fun TeamsPlayersHub(
                 }
             }
             Text("Live profiles come from your selected sports-data provider. No sample players or fabricated statistics are displayed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (loadingTeams || loadingPlayers) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (loadingTeams || loadingPlayers) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (teams.isNotEmpty()) {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it },
