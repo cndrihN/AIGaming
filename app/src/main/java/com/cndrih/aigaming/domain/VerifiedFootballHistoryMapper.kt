@@ -1,6 +1,5 @@
 package com.cndrih.aigaming.domain
 
-import com.cndrih.aigaming.data.LicensedHistoricalEvent
 
 /**
  * Converts only verified, finished football results with unambiguous participant and competition
