@@ -79,4 +79,9 @@ object GameAnalysisPlaybook {
 
     fun forSport(sportId: String): GameAnalysisTechniqueProfile =
         bySportId[sportId] ?: throw IllegalArgumentException("No game-analysis playbook for sport: $sportId")
+    fun profileFor(sportId: String): GameAnalysisTechniqueProfile {
+        val canonical = if (sportId == "uefa-champions-league") "football" else sportId
+        return profiles.firstOrNull { it.sportId == canonical }
+            ?: throw IllegalArgumentException("No analysis playbook exists for $sportId")
+    }
 }

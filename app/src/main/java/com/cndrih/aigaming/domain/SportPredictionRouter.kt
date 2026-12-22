@@ -107,4 +107,36 @@ object SportPredictionRouter {
         require(input.sport == expected) { "Input sport does not match route " + sportId }
         return TeamSportRateEngine.predict(input, overLine)
     }
+    fun predictCombat(input: CombatPredictionInput): CombatPredictionResult {
+        val expected = SportRegistry.requireById(input.sportId)
+        require(expected.availability == ModelAvailability.COMBAT_BASELINE)
+        return CombatPredictionEngine.predict(input)
+    }
+
+    fun predictVolleyball(input: VolleyballPredictionInput): VolleyballPredictionResult {
+        require(SportRegistry.requireById("volleyball").availability == ModelAvailability.VOLLEYBALL_SET_BASELINE)
+        return VolleyballPredictionEngine.predict(input)
+    }
+
+    fun predictEsports(input: EsportsPredictionInput): EsportsPredictionResult {
+        require(SportRegistry.requireById("esports").availability == ModelAvailability.ESPORTS_SERIES_BASELINE)
+        return EsportsPredictionEngine.predict(input)
+    }
+
+    fun predictFieldEvent(input: FieldEventPredictionInput): FieldEventPredictionResult {
+        val sport = SportRegistry.requireById(input.sportId)
+        require(sport.availability == ModelAvailability.FIELD_EVENT_BASELINE)
+        return FieldEventPredictionEngine.predict(input)
+    }
+
+    fun predictIndividualMatch(input: IndividualMatchPredictionInput): IndividualMatchPredictionResult {
+        val sport = SportRegistry.requireById(input.sportId)
+        require(sport.availability == ModelAvailability.INDIVIDUAL_FORMAT_BASELINE)
+        return IndividualMatchPredictionEngine.predict(input)
+    }
+
+    fun predictGaelic(input: GaelicSportsPredictionInput): GaelicSportsPredictionResult {
+        require(SportRegistry.requireById("gaelic-sports").availability == ModelAvailability.GAELIC_SCORE_BASELINE)
+        return GaelicSportsPredictionEngine.predict(input)
+    }
 }

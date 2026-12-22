@@ -43,12 +43,19 @@ Dedicated statistical baselines currently implemented:
 - **Australian Rules:** scoring-entry, scoring-shot conversion and territory/possession inputs; projected goals, behinds, points and margin.
 - **Cricket:** shared format-aware engine for Test, ODI and T20 inputs, including run rates, wickets, toss and weather/overs adjustments.
 - **Field Hockey:** shot conversion, goalkeeper, penalty-corner and special-teams inputs with score distributions.
-- **Tennis, Table Tennis, Darts and Snooker:** uncertainty-adjusted Elo head-to-head baseline and zero-sum rating update.
-- **Bandy, Handball, Ice Hockey, Floorball, Futsal, Lacrosse and Water Polo:** shared configurable team-sport rate baseline with scoring opportunities, conversion, opponent suppression, goalkeeper and special-teams inputs. Ice Hockey output is explicitly regulation-time only; overtime and shootout settlement are not modelled.
+- **Tennis, Table Tennis, Darts and Snooker:** distinct sport-aware point, serve/return, scoring/checkout or break-building/potting/safety feature maps, with best-of set/game/leg/frame outcomes.
+- **Boxing and MMA:** fighter matchup models. Boxing uses opponent-adjusted punch volume, accuracy/defence, reach and knockdowns; MMA adds takedown, grappling control and submission features. Outputs include win/draw, stoppage/decision splits and expected finish-round estimates.
+- **Volleyball:** set-level serve/receive, side-out, attack efficiency, blocks and reception errors; best-of-three/five match, straight-sets, deciding-set and expected-set probabilities.
+- **Esports:** game/patch, map-pool, side, roster continuity and recent-form inputs; map, best-of series, sweep, deciding-map and expected-map probabilities.
+- **Cycling, Formula 1, Golf, Greyhounds, Horse Racing, Motor Sports, Sailing, Speedway, Trotting and Winter Sports:** full-field Plackett–Luce ranking family with discipline-specific feature weights and entrant-level win/top-place probabilities. Supports fields of 2–40 entrants.
+- **Gaelic Sports:** separate Gaelic football/hurling inputs for goals and points per possession, possessions, opponent suppression and set-piece effects; score-point projections and three-way outcomes.
+- **Bandy, Handball, Ice Hockey, Floorball, Futsal, Lacrosse and Water Polo:** shared team-sport rate family with scoring opportunities, conversion, opponent suppression, goalkeeper and special-teams inputs. Ice Hockey output is regulation-time only; overtime and shootout settlement are not modelled.
 
-These implementations are a mixture of dedicated sport engines and shared model families. They are **not** 36 independently trained or independently validated models. Several catalogue categories currently have analysis playbooks or registry metadata rather than a dedicated statistical engine.
+UEFA Champions League uses the Football prediction route. Virtual Sports intentionally remains disabled until its vendor rules, RNG/simulation version and audited historical outcomes can be verified.
 
-The Prediction Lab now exposes a pairwise scenario workflow for every catalogue entry. Where a dedicated sport engine is not yet connected to the Prediction Lab, the UI uses a clearly labelled shared scenario baseline with sport-specific feature descriptions and configurable rating, recent-form, matchup, condition, sample-size and freshness inputs. This workflow produces **pairwise scenario estimates only**; it does not claim outright race/tournament probabilities, score/set/round projections or production calibration. Virtual Sports intentionally fails closed until audited simulation rules, versioning and sufficient verified history are available.
+Every active sport has a sport-specific input form and prediction output rather than being silently routed through a generic pairwise fallback. Some categories share mathematical model families and hand-designed feature weights; these are **not** 36 independently trained or independently validated professional models. Current model probabilities are uncalibrated research baselines. Model evidence labels describe sample quantity and freshness, not predictive reliability. Successful specialist runs are saved locally with the form inputs, calculated output and timestamp so prior scenarios can be revisited.
+
+The prediction forms do not silently infer missing statistics from AI-generated prose. Use current, comparable, verified data in the form. AI web research is provided alongside the model forms to discover teams, squads, players, recent statistics and public source material; users should verify extracted statistics before using them as model inputs.
 
 ### Teams, players and background AI web research
 
@@ -77,7 +84,10 @@ The Prediction Lab now exposes a pairwise scenario workflow for every catalogue 
 - Event matching is exact; bookmaker quotes are associated with the selected event/market.
 - Quote timestamps and stale-data warnings are retained for display.
 - No-vig implied probabilities, overround, fair prices, probability edge and expected return per unit stake can be calculated.
-- Hypothetical gross-return and net-profit calculations are informational only.
+- A separate AI public-odds research card searches accessible public pages for match, player, race and tournament quotes. A decimal quote is displayed only when the named selection and price can be matched within retrieved source text; the source page and retrieval time are shown. It is a web-research aid, not a guaranteed live bookmaker feed, and the price must be reconfirmed.
+- Full-field events are not reduced to a two-runner head-to-head market. Entrant-level win/top-place probabilities are modelled separately; prices appear only when a public result explicitly contains the matching runner/selection and decimal quote.
+- Payout arithmetic supports single, accumulator and equal-stake each-way examples. Dead heats, deductions, voids, taxes, non-runner rules and operator-specific place settlement are not universally modelled.
+- Hypothetical gross-return and net-profit calculations are informational only. The app does not place bets.
 - Bookmaker availability and the user's legal/contractual right to access each operator must be checked independently. PNG operator access is not represented as verified.
 
 ### AI and provider configuration
@@ -97,7 +107,7 @@ Upstream paid sports-provider credentials should be managed according to each pr
 ### Analysis, evaluation and currency
 
 - Individual-game analysis playbooks for all 36 catalogue categories, with pre-match checks, relevant factors, market context and no-play conditions.
-- Prediction history and settled-outcome evaluation foundations.
+- Football prediction history and settled-outcome evaluation foundations; specialist prediction runs are also stored locally with their form inputs and model outputs.
 - Accuracy and Brier-score reporting.
 - Multi-class calibration diagnostics for the shared team-sport baseline, including Brier score, log loss, accuracy and reliability bins.
 - Currency converter with web-researched reference rates, source links, retrieved/rate dates, locally calculated results and stale-rate warnings.
@@ -123,11 +133,11 @@ Implemented foundations should not be confused with complete production integrat
 
 1. Activate licensed historical providers and verify real competition/date coverage, attribution and app-display permissions.
 2. Complete sport-specific historical feature adapters so verified results feed the corresponding engine inputs.
-3. Add independently designed models for Volleyball, Gaelic Sports, Boxing, MMA, racing disciplines, esports and other currently playbook/registry-only categories.
-4. Build chronological walk-forward backtests per sport; report Brier score, log loss, accuracy, calibration and benchmark comparisons.
-5. Add provider-backed lineup, injury, team-news and richer live-event integrations where licensed.
-6. Complete odds movement and cross-bookmaker comparison workflows.
-7. Expand persistence, provider integration, Compose UI, accessibility, security and device-compatibility tests.
+3. Complete sport-specific history-to-feature adapters so licensed verified results populate each model field rather than relying on manual entry.
+4. Build chronological walk-forward backtests per model family and sport; report Brier score, log loss, accuracy, reliability and benchmark comparisons before making performance claims.
+5. Validate and improve hand-designed feature weights on representative histories; current baselines are not trained or calibrated.
+6. Add provider-backed lineup, injury, team-news and richer live-event integrations where licensed; continue to verify public odds extraction against operator pages.
+7. Expand persistence, Compose UI, accessibility, security and device-compatibility tests.
 8. Complete physical-device verification, release signing and a production release build.
 
 ## Security and responsible use

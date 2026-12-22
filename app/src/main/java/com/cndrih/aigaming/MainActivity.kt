@@ -208,10 +208,6 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
                 loading = true
                 feedStatus = "Fetching fixtures from ${profile.name}…"
                 try {
-                    if (selectedSport.categoryType == SportCategoryType.COMPETITION) {
-                        feedStatus = "${selectedSport.displayName} is a competition filter under Football. Competition-specific feed filtering is not supported by the current provider contract yet."
-                        return@launch
-                    }
                     val snapshot = NormalizedSportsDataClient().fetchFixtures(
                         profile = profile,
                         apiKey = profileStore.apiKeyFor(profile.id),
@@ -219,7 +215,11 @@ private fun DashboardScreen(modifier: Modifier = Modifier, refreshToken: Int) {
                     )
                     fixtureStore.saveSnapshot(profile.id, snapshot)
                     storedFixtures = fixtureStore.upcoming()
-                    feedStatus = "${snapshot.fixtures.size} fixtures synced from ${snapshot.providerName}. Source timestamp: " +
+                    feedStatus = (if (selectedSport.categoryType == SportCategoryType.COMPETITION) {
+                        "${snapshot.fixtures.size} football fixtures synced for the ${selectedSport.displayName} filter candidate set from ${snapshot.providerName}. Verify competition names in the feed; the source contract does not guarantee a competition-only filter. "
+                    } else {
+                        "${snapshot.fixtures.size} fixtures synced from ${snapshot.providerName}. "
+                    }) + "Source timestamp: " +
                         java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault())
                             .format(java.util.Date(snapshot.retrievedAtEpochMs))
                 } catch (error: Exception) {
@@ -422,7 +422,7 @@ private fun HeroInsightCard() {
                 Spacer(Modifier.width(8.dp))
                 Text("AI MATCH CENTRE", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                AssistChip(onClick = {}, label = { Text("Preview") })
+                Text("Preview", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text("Make every match make sense.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(
@@ -544,15 +544,14 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        item { GameAnalysisPlaybookCard(selectedSport) }
         item { AiCurrencyConverterCard() }
-        if (selectedSport.id == "football") {
+        if (selectedSport.id == "football" || selectedSport.id == "uefa-champions-league") {
             item {
                 Card(shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("FOOTBALL · POISSON xG BASELINE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            AssistChip(onClick = {}, label = { Text("Manual inputs") })
+                            Text("Manual inputs", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         OutlinedTextField(
                             value = homeTeam,
@@ -646,13 +645,19 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
-        } else if (selectedSport.availability == ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE) {
-            item { EloPredictionLabCard(selectedSport) }
+        } else if (selectedSport.availability == ModelAvailability.MODEL_PIPELINE_PENDING) {
+            item { SportModelPendingCard(selectedSport) }
         } else {
-            item { SportScenarioPredictionCard(selectedSport) }
+            item { SpecialistPredictionCard(selectedSport) }
+        }
+        item { SportInsightsCard(selectedSport) }
+        item { OddsPayoutToolsCard() }
+        if (selectedSport.id != "virtual-sports") {
+            item { OddsResearchCard(selectedSport.displayName) }
+            item { TeamsPlayersHub(sport = selectedSport.displayName) }
         }
 
-        if (selectedSport.id == "football") {
+        if (selectedSport.id == "football" || selectedSport.id == "uefa-champions-league") {
             latest?.let { record ->
                 item {
                     PredictionResultCard(
@@ -702,7 +707,7 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                 }
             }
             item {
-                Text("Football prediction history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(if (selectedSport.id == "uefa-champions-league") "UEFA Champions League / Football prediction history" else "Football prediction history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
             if (history.isEmpty()) {
                 item {
@@ -1007,7 +1012,7 @@ private fun MarketValueComparisonCard(
 
 
 @Composable
-private fun BookmakerComparisonCard(
+internal fun BookmakerComparisonCard(
     homeTeam: String,
     awayTeam: String,
     outcomeNames: List<String>,
@@ -1050,7 +1055,7 @@ private fun BookmakerComparisonCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("BOOKMAKER COMPARISON", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                AssistChip(onClick = {}, label = { Text("External platforms") })
+                Text("External platforms", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text("Predicted outcome: " + predictedSelection + " · " + formatPercent(predictedProbability))
             Row(

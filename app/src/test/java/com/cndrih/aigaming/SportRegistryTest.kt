@@ -33,27 +33,33 @@ class SportRegistryTest {
         assertEquals(SportModelFamily.TEAM_SCORE, uefa.modelFamily)
     }
 
-    @Test fun baselineReadinessIsExplicit() {
-        assertEquals(listOf("football"), SportRegistry.all.filter {
-            it.availability == ModelAvailability.FOOTBALL_BASELINE
-        }.map { it.id })
-        assertEquals(listOf("darts", "snooker", "table-tennis", "tennis"),
-            SportRegistry.all.filter {
-                it.availability == ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE
-            }.map { it.id })
+    @Test fun baselineReadinessIsExplicitForAllNonVirtualCategories() {
+        assertEquals(ModelAvailability.FOOTBALL_BASELINE, SportRegistry.requireById("football").availability)
+        assertEquals(ModelAvailability.FOOTBALL_BASELINE, SportRegistry.requireById("uefa-champions-league").availability)
         assertEquals(ModelAvailability.AMERICAN_FOOTBALL_BASELINE, SportRegistry.requireById("american-football").availability)
         assertEquals(ModelAvailability.BASEBALL_BASELINE, SportRegistry.requireById("baseball").availability)
-        assertEquals(ModelAvailability.BASKETBALL_BASELINE,
-            SportRegistry.requireById("basketball").availability)
-        assertEquals(ModelAvailability.RUGBY_UNION_BASELINE,
-            SportRegistry.requireById("rugby-union").availability)
+        assertEquals(ModelAvailability.BASKETBALL_BASELINE, SportRegistry.requireById("basketball").availability)
+        assertEquals(ModelAvailability.RUGBY_UNION_BASELINE, SportRegistry.requireById("rugby-union").availability)
         assertEquals(ModelAvailability.AUSTRALIAN_RULES_BASELINE, SportRegistry.requireById("australian-rules").availability)
         assertEquals(ModelAvailability.CRICKET_FORMAT_BASELINES, SportRegistry.requireById("cricket").availability)
         assertEquals(ModelAvailability.HOCKEY_BASELINE, SportRegistry.requireById("hockey").availability)
-        listOf("bandy", "floorball", "futsal", "handball", "ice-hockey", "lacrosse", "water-polo").forEach { id -> assertEquals(ModelAvailability.TEAM_SPORT_RATE_BASELINE, SportRegistry.requireById(id).availability) }
-        assertTrue(SportRegistry.all.filter {
-            it.id !in setOf("football", "american-football", "australian-rules", "baseball", "basketball", "rugby-union", "cricket", "hockey", "bandy", "floorball", "futsal", "handball", "ice-hockey", "lacrosse", "water-polo", "darts", "snooker", "table-tennis", "tennis")
-        }.all { it.availability == ModelAvailability.MODEL_PIPELINE_PENDING })
+        listOf("bandy", "floorball", "futsal", "handball", "ice-hockey", "lacrosse", "water-polo").forEach {
+            assertEquals(ModelAvailability.TEAM_SPORT_RATE_BASELINE, SportRegistry.requireById(it).availability)
+        }
+        listOf("boxing", "mma").forEach { assertEquals(ModelAvailability.COMBAT_BASELINE, SportRegistry.requireById(it).availability) }
+        assertEquals(ModelAvailability.VOLLEYBALL_SET_BASELINE, SportRegistry.requireById("volleyball").availability)
+        assertEquals(ModelAvailability.ESPORTS_SERIES_BASELINE, SportRegistry.requireById("esports").availability)
+        listOf("cycling", "formula-1", "golf", "greyhounds", "horse-racing", "motor-sports", "sailing", "speedway", "trotting", "winter-sports").forEach {
+            assertEquals(ModelAvailability.FIELD_EVENT_BASELINE, SportRegistry.requireById(it).availability)
+        }
+        listOf("tennis", "table-tennis", "darts", "snooker").forEach {
+            assertEquals(ModelAvailability.INDIVIDUAL_FORMAT_BASELINE, SportRegistry.requireById(it).availability)
+        }
+        assertEquals(ModelAvailability.GAELIC_SCORE_BASELINE, SportRegistry.requireById("gaelic-sports").availability)
+        assertEquals(listOf("virtual-sports"), SportRegistry.all.filter {
+            it.availability == ModelAvailability.MODEL_PIPELINE_PENDING
+        }.map { it.id })
+        assertTrue(SportRegistry.all.none { it.availability == ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE })
     }
 
     @Test fun unknownCategoryIsRejected() {

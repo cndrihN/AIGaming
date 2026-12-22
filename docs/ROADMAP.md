@@ -7,8 +7,11 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 - Native Android / Jetpack Compose Material 3 foundation, dark/light theme, green accent, min SDK 30 and target SDK 37.
 - Ordered 36-category SportRegistry with UEFA Champions League treated as a football competition.
 - Football Poisson/xG baseline and venue-adjusted completed-results aggregation components.
-- Generic uncertainty-adjusted Elo head-to-head baseline routed to Tennis, Table Tennis, Darts and Snooker. Sport-specific form, surface, serve/return and format features are still outstanding.
-- Prediction Lab exposes model readiness rather than generating arbitrary probabilities for unavailable sports.
+- Dedicated Prediction Lab input forms and deterministic baseline routes for all 35 non-Virtual-Sports catalogue entries: Football/UCL, specialist team-score models, combat, volleyball, esports, individual format and full-field racing/tournament model families.
+- Virtual Sports remains unavailable pending independently verified vendor rules, RNG/simulation versioning and audited outcomes.
+- Team/player discovery, current squad/profile research, player-detail bottom sheets and source-linked recent-news/image lookup through OpenAI-compatible function calling and Brave Search.
+- AI public-odds research, per-sport strategy/settlement cards, head-to-head price comparison where provider coverage exists, and full-field entrant probabilities kept separate from two-runner odds feeds.
+- Single, accumulator and equal-stake each-way hypothetical payout arithmetic; these tools do not place bets.
 - Individual-game analysis playbook for each category.
 - No-vig market comparison and expected-return calculation, gated by evidence quality and an explicit model-calibration status. Current app inputs are not independently verified, and the model is not calibration-approved.
 - Configurable OpenAI-compatible API settings and encrypted local API-key storage.
@@ -18,7 +21,7 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 - Added explicit JSON alias mapping input, licensed history sync controls, canonical event/result ingestion, a local verified football-history cache and a Prediction Lab route that derives venue-adjusted xG through FootballPredictionInputFactory when both teams resolve. Manual xG remains the fallback and unresolved identities are never guessed.
 - Added deterministic participant/competition alias resolution using provider IDs and normalized exact aliases; ambiguous and unknown identities are excluded from model identity.
 - Added verified finished-event ingestion, canonical event/result persistence and a football mapper that emits only fully resolved scorelines into the existing Poisson history input contract.
-- Added optional currencyapi.com integration and Settings controls for a configurable HTTPS endpoint, hourly/15-minute/60-second plan cadence, encrypted API-key storage and daily ExchangeRate-API fallback. A paid subscription is not assumed.
+- Replaced dedicated third-party FX conversion API dependencies with AI-researched reference quotes, source/effective-date display, local deterministic conversion arithmetic and stale-quote warnings.
 - Added editable HTTPS endpoint configuration for The Odds API, plus a Settings section for the AIGaming licensed-history gateway URL and encrypted gateway token. Upstream data-vendor secrets remain server-side.
 
 ## Milestones
@@ -27,7 +30,7 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 - Fix all compile and unit-test regressions, including sparse/zero-scoring football samples.
 - Run the complete test suite and publish a debug APK artifact only after all checks pass.
 - Add Compose UI tests for the sport selector, playbook expansion, model-ready/pending states, market calculator, provider profile switching and dark/light mode.
-- Do not merge the feature PR while CI or artifact verification is failing.
+- Keep implementation commits directly on `main` as requested; do not describe a build as verified or release-ready until its build and unit-test jobs have passed.
 
 ### M1 — Canonical multi-sport event data
 - Define canonical event, participant, team, competitor, venue, competition, season, format, market and settlement models.
@@ -45,15 +48,15 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 - Display source attribution, data freshness, sample sizes, missing inputs, model version and calculation timestamp.
 - Persist immutable prediction snapshots and later settle them from verified outcomes.
 
-### M4 — Sport model families, independently validated
-Build and evaluate each family separately:
-1. Team scoring sports: American Football, Australian Rules, Bandy, Basketball, Floorball, Football, Futsal, Gaelic Sports, Handball, Hockey, Ice Hockey, Lacrosse, Rugby Union, Volleyball and Water Polo. Baseball needs a pitcher/run-environment model; it must not reuse a generic goals model.
-2. Cricket: distinct Test, ODI and T20 models, with innings, wickets, overs, toss and resource/condition context.
-3. Player contests: Tennis, Table Tennis, Darts and Snooker; add surface, serve/return, point/game/set/frame/leg and format-specific features to the Elo baseline.
-4. Combat sports: Boxing and MMA; model opponent-adjusted striking, grappling, style, rounds and finish/decision separately.
-5. Racing and motorsports: Cycling, Formula 1, Greyhounds, Horse Racing, Speedway, Trotting, Motor Sports and Winter Sports; model discipline, field size, qualifying/draw/trap, course/track and conditions.
-6. Tournament/environmental sports: Golf and Sailing; model field size, course/boat/crew, weather and event format.
-7. Esports and Virtual Sports: game/title/patch/map/roster-specific models. Virtual Sports require documented vendor rules, version and independently verified outcome history; do not infer predictable streaks from random outcomes.
+### M4 — Sport model families, refinement and validation
+Baseline model families and input forms are now exposed for all non-Virtual-Sports categories. Their next stage is data-driven refinement, not a claim that they are already professionally trained:
+1. Reconcile each team-score model against the sport's actual rules, scoring units, competition format and settlement period; expand Ice Hockey overtime/shootout treatment only when supported by a separate market definition.
+2. Split the cricket format baseline into independently evaluated Test, ODI and T20 feature/calibration reports.
+3. Validate the Tennis/Table Tennis/Darts/Snooker serve, point, game, leg, frame and format transformations on sport-specific match histories.
+4. Refine Boxing/MMA opponent-adjusted striking, grappling, round, weight-class, finish and decision features.
+5. Validate field-wide probabilities and paid-place treatment for Cycling, Formula 1, Greyhounds, Horse Racing, Speedway, Trotting, Motor Sports, Winter Sports, Golf and Sailing against actual field sizes and event formats.
+6. Calibrate Volleyball set/series and Esports game/patch/map/series estimates separately.
+7. Keep Virtual Sports blocked until vendor simulation rules, versioning and independently verifiable outcome history exist.
 
 ### M5 — Individual-game techniques and market intelligence
 - Extend the current 36-sport playbook with event-specific feature checklists and sport-specific settlement/market rules.
@@ -70,15 +73,15 @@ Build and evaluate each family separately:
 
 ### M7 — AI provider and insight layer
 - Support multiple named OpenAI-compatible profiles, per-profile API keys/endpoints/models and encrypted credential slots.
-- Use AI for explanations, source-grounded matchup summaries and natural-language questions only.
-- Keep probability generation deterministic and testable; AI must not invent missing data or silently overwrite model outputs.
-- Add timeouts, failure recovery, prompt/data-injection isolation and optional provider failover.
+- OpenAI-compatible model profiles and read-only background web, recent-news and image-search function calls are implemented for team/player research, currency quotes and public odds research.
+- Keep model probabilities and payout arithmetic deterministic; AI must not invent missing data, silently overwrite statistical outputs or manufacture source quotes.
+- Add timeouts, failure recovery, prompt/data-injection isolation, source-field provenance and optional provider failover.
 
 ### M8 — Release readiness
 - Complete Android 30+ device compatibility, accessibility, performance, offline and security testing.
 - Raise compile SDK when API 37 is available in the SDK repository; target SDK remains 37.
 - Add signed APK/AAB release workflows, provenance/checksums, install tests and upgrade tests.
-- Keep the PR separate from main until independent review and release gates pass.
+- Keep the application unreleased until independent review and release gates pass; implementation commits continue directly on `main` as requested.
 
 ## Responsible individual-game analysis
 
