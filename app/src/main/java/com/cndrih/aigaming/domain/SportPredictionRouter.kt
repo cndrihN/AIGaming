@@ -37,4 +37,18 @@ object SportPredictionRouter {
         return BasketballPredictionEngine.predict(input, totalPointsLine)
     }
 
+    fun predictBaseball(
+        sportId: String,
+        input: BaseballPredictionInput,
+        totalRunsLine: Double? = null
+    ): BaseballPredictionResult {
+        val sport = SportRegistry.requireById(sportId)
+        require(sport.categoryType == SportCategoryType.SPORT && sport.id == "baseball") {
+            "${sport.displayName} is not the baseball model route."
+        }
+        require(sport.availability == ModelAvailability.BASEBALL_BASELINE) {
+            "The baseball baseline is not enabled for ${sport.displayName}."
+        }
+        return BaseballPredictionEngine.predict(input, totalRunsLine)
+    }
 }
