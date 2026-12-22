@@ -68,23 +68,27 @@ object FootballStrengthEstimator {
         val homeAttack = smoothedRate(
             goals = homeTeamHomeStats.goalsFor,
             matches = homeTeamHomeStats.matches,
-            leagueAverage = league.homeGoalsPerMatch
+            leagueAverage = league.homeGoalsPerMatch,
+            prior = priorMatches
         ) / league.homeGoalsPerMatch
         val homeDefenceConceded = smoothedRate(
             goals = homeTeamHomeStats.goalsAgainst,
             matches = homeTeamHomeStats.matches,
-            leagueAverage = league.awayGoalsPerMatch
+            leagueAverage = league.awayGoalsPerMatch,
+            prior = priorMatches
         ) / league.awayGoalsPerMatch
 
         val awayAttack = smoothedRate(
             goals = awayTeamAwayStats.goalsFor,
             matches = awayTeamAwayStats.matches,
-            leagueAverage = league.awayGoalsPerMatch
+            leagueAverage = league.awayGoalsPerMatch,
+            prior = priorMatches
         ) / league.awayGoalsPerMatch
         val awayDefenceConceded = smoothedRate(
             goals = awayTeamAwayStats.goalsAgainst,
             matches = awayTeamAwayStats.matches,
-            leagueAverage = league.homeGoalsPerMatch
+            leagueAverage = league.homeGoalsPerMatch,
+            prior = priorMatches
         ) / league.homeGoalsPerMatch
 
         val homeXg = (league.homeGoalsPerMatch * homeAttack * awayDefenceConceded)
@@ -110,7 +114,4 @@ object FootballStrengthEstimator {
 
     private fun smoothedRate(goals: Int, matches: Int, leagueAverage: Double, prior: Double): Double =
         (goals + prior * leagueAverage) / (matches + prior)
-
-    private fun smoothedRate(goals: Int, matches: Int, leagueAverage: Double): Double =
-        smoothedRate(goals, matches, leagueAverage, DEFAULT_PRIOR_MATCHES)
 }
