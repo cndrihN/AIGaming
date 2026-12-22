@@ -63,7 +63,7 @@ object OddsApiEventMapper {
             normalized.startsWith("icehockey_") -> "ice-hockey"
             normalized.startsWith("mma_") -> "mma"
             normalized.startsWith("motorsport_") -> "motor-sports"
-            normalized.startsWith("rugbyleague_") || normalized.startsWith("rugbyunion_") -> "rugby-union"
+            normalized.startsWith("rugbyunion_") -> "rugby-union"
             normalized.startsWith("tabletennis_") -> "table-tennis"
             normalized.startsWith("tennis_") -> "tennis"
             normalized.startsWith("volleyball_") -> "volleyball"

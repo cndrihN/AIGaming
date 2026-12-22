@@ -167,12 +167,22 @@ class LicensedHistoricalResultsClient(
             val p = resultParticipantsJson.optJSONObject(resultIndex) ?: return@mapNotNull null
             val id = p.optString("participantId").trim()
             if (id.isBlank()) return@mapNotNull null
+            val metricsJson = p.optJSONObject("metrics") ?: JSONObject()
+            val metrics = buildMap {
+                val keys = metricsJson.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = metricsJson.optDouble(key, Double.NaN)
+                    if (key.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}")) && value.isFinite()) put(key, value)
+                }
+            }
             ParticipantResult(
                 participantId = id,
                 score = p.optString("score").takeIf { it.isNotBlank() && it != "null" },
                 rank = p.optInt("rank").takeIf { it > 0 },
                 isWinner = if (p.has("isWinner") && !p.isNull("isWinner")) p.optBoolean("isWinner") else null,
-                status = p.optString("status").takeIf { it.isNotBlank() && it != "null" }
+                status = p.optString("status").takeIf { it.isNotBlank() && it != "null" },
+                metrics = metrics
             )
         }
         if (resultParticipants.isEmpty()) return null

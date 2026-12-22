@@ -2,10 +2,12 @@ package com.cndrih.aigaming.domain
 
 data class VerifiedSportParticipantResult(
     val canonicalParticipantId: String,
+    val role: String,
     val score: String?,
     val rank: Int?,
     val isWinner: Boolean?,
-    val status: String?
+    val status: String?,
+    val metrics: Map<String, Double>
 )
 
 data class VerifiedSportHistoryRecord(
@@ -23,22 +25,27 @@ data class VerifiedSportHistoryRecord(
     val sourceUpdatedAtEpochMs: Long,
     val retrievedAtEpochMs: Long,
     val resultObservedAtEpochMs: Long,
-    val ageMinutesAtRetrieval: Long
+    val ageMinutesAtRetrieval: Long,
+    val startsAtEpochMs: Long,
+    val eventName: String
 ) {
     init {
         require(eventId.isNotBlank() && sportId.isNotBlank() && providerId.isNotBlank())
-        require(providerEventId.isNotBlank() && sourceId.isNotBlank())
+        require(providerEventId.isNotBlank() && sourceId.isNotBlank() && eventName.isNotBlank())
         require(participants.size >= 2)
         require(participants.map { it.canonicalParticipantId }.toSet().size == participants.size)
+        require(participants.all { it.canonicalParticipantId.isNotBlank() && it.role.isNotBlank() })
+        require(participants.all { participant ->
+            participant.metrics.all { (key, value) ->
+                key.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}")) && value.isFinite()
+            }
+        })
         require(sourceUpdatedAtEpochMs > 0 && retrievedAtEpochMs > 0 && resultObservedAtEpochMs > 0)
-        require(ageMinutesAtRetrieval >= 0)
+        require(startsAtEpochMs > 0 && ageMinutesAtRetrieval >= 0)
     }
 }
 
-/**
- * Converts only finished, provider-attributed canonical results whose participants and
- * competition (when supplied) resolve through exact, reviewed aliases. No fuzzy joins.
- */
+/** Exact-alias-only mapper for finished, attributed multi-sport results. */
 object VerifiedSportHistoryMapper {
     fun map(item: LicensedHistoricalEvent, aliases: EntityAliasMatcher): VerifiedSportHistoryRecord? {
         val event = item.event
@@ -59,8 +66,13 @@ object VerifiedSportHistoryMapper {
             val providerParticipantId = participant.providerIds[event.providerId]
             when (val resolved = aliases.resolve(AliasEntityType.PARTICIPANT, event.providerId, providerParticipantId, participant.name)) {
                 is AliasResolution.Matched -> VerifiedSportParticipantResult(
-                    resolved.canonicalId, resultParticipant.score, resultParticipant.rank,
-                    resultParticipant.isWinner, resultParticipant.status
+                    canonicalParticipantId = resolved.canonicalId,
+                    role = participant.role,
+                    score = resultParticipant.score,
+                    rank = resultParticipant.rank,
+                    isWinner = resultParticipant.isWinner,
+                    status = resultParticipant.status,
+                    metrics = resultParticipant.metrics
                 )
                 else -> return null
             }
@@ -68,10 +80,23 @@ object VerifiedSportHistoryMapper {
         if (resolvedParticipants.size < 2) return null
         val ageMinutes = ((event.retrievedAtEpochMs - event.sourceUpdatedAtEpochMs).coerceAtLeast(0L) / 60_000L)
         return VerifiedSportHistoryRecord(
-            event.eventId, event.sportId, competition, event.seasonId, resolvedParticipants,
-            event.venue, event.round, event.format, event.providerId, event.providerEventId,
-            result.sourceId, event.sourceUpdatedAtEpochMs, event.retrievedAtEpochMs,
-            result.observedAtEpochMs, ageMinutes
+            eventId = event.eventId,
+            sportId = event.sportId,
+            canonicalCompetitionId = competition,
+            seasonId = event.seasonId,
+            participants = resolvedParticipants,
+            venue = event.venue,
+            round = event.round,
+            format = event.format,
+            providerId = event.providerId,
+            providerEventId = event.providerEventId,
+            sourceId = result.sourceId,
+            sourceUpdatedAtEpochMs = event.sourceUpdatedAtEpochMs,
+            retrievedAtEpochMs = event.retrievedAtEpochMs,
+            resultObservedAtEpochMs = result.observedAtEpochMs,
+            ageMinutesAtRetrieval = ageMinutes,
+            startsAtEpochMs = event.startsAtEpochMs,
+            eventName = event.eventName
         )
     }
 }

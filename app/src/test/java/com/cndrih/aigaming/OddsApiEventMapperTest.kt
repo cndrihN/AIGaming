@@ -29,5 +29,7 @@ class OddsApiEventMapperTest {
     @Test
     fun keepsUnsupportedProviderKeysExplicitlyUnmapped() {
         assertTrue(OddsApiEventMapper.mapSportKey("some_new_sport").startsWith("unmapped:"))
+        assertTrue(OddsApiEventMapper.mapSportKey("rugbyleague_nrl").startsWith("unmapped:"))
+        assertEquals("rugby-union", OddsApiEventMapper.mapSportKey("rugbyunion_super_league"))
     }
 }

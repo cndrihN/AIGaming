@@ -22,6 +22,7 @@ AIGaming is a native Android application for sports data exploration, statistica
 - Java/Kotlin bytecode target: **17**.
 - Dark and light appearance with a green accent.
 - Dashboard, fixture cards/carousel, refresh interaction, prediction workspace, settings and provider configuration.
+- Flat Material 3 cards with zero elevation and reusable animated shimmer skeleton placeholders for provider-backed loading states.
 
 ## Implemented application capabilities
 
@@ -73,7 +74,8 @@ The prediction forms do not silently infer missing statistics from AI-generated 
 - Licensed historical-results gateway client with HTTPS endpoint and bearer-token configuration.
 - Coverage checks require an active provider, historical-results and app-display permissions, exact sport/competition coverage and requested date-range coverage.
 - Canonical result validation and exact participant/competition alias matching; unresolved names are not silently fuzzy-joined.
-- Verified multi-sport history mapping and a football-specific history pipeline.
+- Exact-alias-resolved multi-sport history mapping, a local SQLite cache retaining participant roles, numeric provider metrics, freshness and source attribution, and a football-specific history pipeline.
+- A Rugby Union history-to-feature adapter consumes licensed 22-entry attack/defence/entries metrics and optional set-piece/discipline/roster adjustments. It does not infer these statistics from scorelines and excludes history that was not available before the selected fixture kickoff.
 - Football history aggregation and feature construction can derive venue-aware expected-goals inputs from eligible completed matches.
 
 **Integration status:** the client, ingestion, mapping and storage foundations are implemented, but live licensed provider access is not activated by default. Actual historical coverage depends on a provider account, valid credentials, contractual display rights and configured competition coverage. Do not assume every fixture is already enriched with provider history.
@@ -135,7 +137,7 @@ GitHub Actions workflow: [Android CI](.github/workflows/android.yml). It builds 
 Implemented foundations should not be confused with complete production integrations. Remaining work includes:
 
 1. Activate licensed historical providers and verify real competition/date coverage, attribution and app-display permissions.
-2. Complete sport-specific historical feature adapters so verified results feed the corresponding engine inputs.
+2. Expand historical feature adapters beyond the initial Football and Rugby Union paths so verified results feed each corresponding engine input.
 3. Complete sport-specific history-to-feature adapters so licensed verified results populate each model field rather than relying on manual entry.
 4. Build chronological walk-forward backtests per model family and sport; report Brier score, log loss, accuracy, reliability and benchmark comparisons before making performance claims.
 5. Validate and improve hand-designed feature weights on representative histories; current baselines are not trained or calibrated.

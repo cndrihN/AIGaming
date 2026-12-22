@@ -22,6 +22,9 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 - Added explicit JSON alias mapping input, licensed history sync controls, canonical event/result ingestion, a local verified football-history cache and a Prediction Lab route that derives venue-adjusted xG through FootballPredictionInputFactory when both teams resolve. Manual xG remains the fallback and unresolved identities are never guessed.
 - Added deterministic participant/competition alias resolution using provider IDs and normalized exact aliases; ambiguous and unknown identities are excluded from model identity.
 - Added verified finished-event ingestion, canonical event/result persistence and a football mapper that emits only fully resolved scorelines into the existing Poisson history input contract.
+- Added a persistent, exact-alias-resolved multi-sport history cache retaining participant roles, numeric provider metrics, competition/season identity, source-update and retrieval timestamps.
+- Added a Rugby Union feature adapter using provider-supplied 22-entry attack/defence/entries metrics; it rejects score-only inputs and excludes data that was not available before the selected event kickoff.
+- Applied zero elevation to app cards and introduced reusable animated shimmer skeleton states for provider feeds, historical sync, team/player research, odds, currency and AI explanation loading.
 - Replaced dedicated third-party FX conversion API dependencies with AI-researched reference quotes, source/effective-date display, local deterministic conversion arithmetic and stale-quote warnings.
 - Added editable HTTPS endpoint configuration for The Odds API, plus a Settings section for the AIGaming licensed-history gateway URL and encrypted gateway token. Upstream data-vendor secrets remain server-side.
 
@@ -46,6 +49,7 @@ This roadmap covers the complete 36-category catalogue supplied for the project.
 
 ### M3 — Connect real event selection to the Prediction Lab
 - Select an individual event, load matching competition/season history and feature snapshots, and run only a model that supports that event.
+- Football historical xG can use its verified competition/season cache. Rugby Union now has a separate adapter for provider-supplied 22-entry metrics; other sports still require their own feature adapters.
 - Display source attribution, data freshness, sample sizes, missing inputs, model version and calculation timestamp.
 - Persist immutable prediction snapshots and later settle them from verified outcomes.
 

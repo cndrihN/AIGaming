@@ -60,7 +60,14 @@ fun AiCurrencyConverterCard() {
         if (quote != null) calculate()
     }
 
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("AI CURRENCY RESEARCH & CONVERTER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text("Search the web for a recent rate between any supported pair. The model extracts and cites the rate; AIGaming performs the arithmetic locally.")
@@ -126,7 +133,7 @@ fun AiCurrencyConverterCard() {
             ) {
                 Text(if (loading) "Researching rate…" else "Research latest rate & convert")
             }
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (loading) ShimmerSkeletonContent(lines = 2, showLeadingAvatar = false)
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             quote?.let { current ->
                 HorizontalDivider()

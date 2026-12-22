@@ -57,21 +57,47 @@ Required response shape:
       "participants": [{
         "participantId": "canonical-participant-id",
         "name": "Home",
-        "role": "team",
+        "role": "home",
         "providerIds": {"sportradar": "sr:competitor:123"}
+      }, {
+        "participantId": "canonical-away-id",
+        "name": "Away",
+        "role": "away",
+        "providerIds": {"sportradar": "sr:competitor:456"}
       }]
     },
     "result": {
       "resultId": "result-version-id",
       "status": "FINISHED",
       "observedAtEpochMs": 1790000000000,
-      "participants": [{"participantId": "canonical-participant-id", "score": "2", "isWinner": true}]
+      "participants": [{
+        "participantId": "canonical-participant-id",
+        "score": "28",
+        "isWinner": true,
+        "metrics": {
+          "attack_points_per_22_entry": 4.8,
+          "defence_points_allowed_per_22_entry": 3.1,
+          "entries_per_match": 10.2,
+          "set_piece_points_adjustment": 1.0,
+          "discipline_points_adjustment": -0.5,
+          "roster_points_adjustment": 0.8
+        }
+      }, {
+        "participantId": "canonical-away-id",
+        "score": "21",
+        "isWinner": false,
+        "metrics": {
+          "attack_points_per_22_entry": 4.2,
+          "defence_points_allowed_per_22_entry": 4.8,
+          "entries_per_match": 9.6
+        }
+      }]
     }
   }]
 }
 ```
 
-Only finished events and finished results are admitted to the historical snapshot. Result participants must belong to the event. Invalid or incomplete records are rejected. The gateway must only assert licence flags when the active contract actually grants those rights. The Android client also requires an active coverage object that explicitly includes the requested sport, competition and complete requested date range, with both historical-results and in-app-display rights. Missing or partial coverage fails closed.
+Only finished events and finished results are admitted to the historical snapshot. Result participants must belong to the event. Event participant roles must identify home/away sides for team-sport adapters; roles are never inferred from array order. Each result participant may include a `metrics` object containing finite numeric values. Metric keys and units must be defined by the provider adapter and preserved without unit conversion or guesswork. Invalid or incomplete records are rejected. The gateway must only assert licence flags when the active contract actually grants those rights. The Android client also requires an active coverage object that explicitly includes the requested sport, competition and complete requested date range, with both historical-results and in-app-display rights. Missing or partial coverage fails closed. For Rugby Union model input, the gateway must supply the per-participant 22-entry metrics documented below and must set event participant roles to `home` and `away`; scoreline-only history can be stored but cannot populate Rugby Union feature fields.
 
 ## Alias matching
 
@@ -83,9 +109,11 @@ Participant and competition aliases are exact after Unicode/diacritic, case and 
 2. Normalize provider participants and competition IDs through the alias registry.
 3. Reject unresolved or ambiguous identities from model feature aggregation.
 4. Persist source-attributed event/result snapshots.
-5. Preserve all provider-verified sports events/results in the canonical event store. Exact participant and competition alias resolution creates source-attributed, freshness-stamped generic verified records for multi-sport analysis.
-6. Feed only verified, finished football matches into the existing competition/season/venue-aware Poisson history aggregator. Other sport families require their own sport-specific result-to-feature adapters and settlement logic; the new generic mapper is not itself a calibrated model.
-7. Save the exact event IDs and source snapshot used by each prediction for reproducibility.
+5. Preserve provider-verified events/results in the canonical event store. Exact participant and competition alias resolution creates freshness-stamped multi-sport records retaining participant role, provider metrics, competition/season identity and source provenance.
+6. Feed only verified, finished football matches into the existing competition/season/venue-aware Poisson history aggregator.
+7. Rugby Union can build model inputs only when the gateway supplies `attack_points_per_22_entry`, `defence_points_allowed_per_22_entry` and `entries_per_match` for role-matched participants. Optional set-piece, discipline and roster adjustments are accepted. Missing values are not inferred from final scores, and history unavailable before the selected fixture kickoff is excluded.
+8. Other sport families still require sport-specific result-to-feature adapters and settlement logic; a generic verified record is not itself a calibrated model.
+9. Save the exact event IDs and source snapshot used by each prediction for reproducibility.
 
 ## Operational controls
 

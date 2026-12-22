@@ -218,6 +218,9 @@ class CanonicalEventStore(context: Context) : SQLiteOpenHelper(
                 value.rank?.let { item.put("rank", it) }
                 value.isWinner?.let { item.put("isWinner", it) }
                 value.status?.let { item.put("status", it) }
+                item.put("metrics", JSONObject().apply {
+                    value.metrics.forEach { (key, metric) -> put(key, metric) }
+                })
                 put(item)
             }
         }.toString()
@@ -231,7 +234,16 @@ class CanonicalEventStore(context: Context) : SQLiteOpenHelper(
                 score = item.optString("score").takeIf { item.has("score") },
                 rank = if (item.has("rank")) item.optInt("rank") else null,
                 isWinner = if (item.has("isWinner")) item.optBoolean("isWinner") else null,
-                status = item.optString("status").takeIf { item.has("status") }
+                status = item.optString("status").takeIf { item.has("status") },
+                metrics = buildMap {
+                    val metricsJson = item.optJSONObject("metrics") ?: JSONObject()
+                    val keys = metricsJson.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val value = metricsJson.optDouble(key, Double.NaN)
+                        if (value.isFinite()) put(key, value)
+                    }
+                }
             )
         }
     }

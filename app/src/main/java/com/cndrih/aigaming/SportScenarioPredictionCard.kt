@@ -43,7 +43,14 @@ fun SportScenarioPredictionCard(sport: SportDefinition) {
     val profile = SportScenarioPredictionEngine.profile(sport.id)
     val teamSport = sport.modelFamily == SportModelFamily.TEAM_SCORE
 
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("SPORT-AWARE SCENARIO BASELINE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(sport.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

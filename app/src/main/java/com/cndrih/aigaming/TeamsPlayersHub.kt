@@ -73,7 +73,14 @@ fun TeamsPlayersHub(sport: String) {
         }
     }
 
-    Card(shape = RoundedCornerShape(22.dp)) {
+    Card(shape = RoundedCornerShape(22.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
@@ -101,10 +108,7 @@ fun TeamsPlayersHub(sport: String) {
                 Text(if (loading) "Researching…" else "Research current " + mode)
             }
             if (loading) {
-                repeat(2) {
-                    Surface(Modifier.fillMaxWidth().height(74.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {}
-                }
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                ShimmerSkeletonContent(lines = 3, showLeadingAvatar = true)
             }
             report?.let { data ->
                 if (data.summary.isNotBlank()) {
@@ -166,7 +170,14 @@ fun TeamsPlayersHub(sport: String) {
 
 @Composable
 private fun ResearchTeamCard(entity: SportsResearchEntity, onClick: () -> Unit) {
-    Card(Modifier.width(240.dp).clickable(onClick = onClick), shape = RoundedCornerShape(18.dp)) {
+    Card(Modifier.width(240.dp).clickable(onClick = onClick), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (entity.avatarUrl != null) AsyncImage(entity.avatarUrl, entity.name,
@@ -188,7 +199,14 @@ private fun ResearchTeamCard(entity: SportsResearchEntity, onClick: () -> Unit) 
 
 @Composable
 private fun ResearchPlayerCard(entity: SportsResearchEntity, onClick: () -> Unit) {
-    Card(Modifier.width(126.dp).clickable(onClick = onClick), shape = RoundedCornerShape(16.dp)) {
+    Card(Modifier.width(126.dp).clickable(onClick = onClick), shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
             if (entity.avatarUrl != null) {

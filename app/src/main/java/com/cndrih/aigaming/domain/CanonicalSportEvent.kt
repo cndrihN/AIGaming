@@ -22,11 +22,16 @@ data class ParticipantResult(
     val score: String? = null,
     val rank: Int? = null,
     val isWinner: Boolean? = null,
-    val status: String? = null
+    val status: String? = null,
+    /** Numeric, provider-attributed event features such as rugby 22-entry performance rates. */
+    val metrics: Map<String, Double> = emptyMap()
 ) {
     init {
         require(participantId.isNotBlank()) { "Result participant ID is required." }
         require(rank == null || rank > 0) { "Participant rank must be positive." }
+        require(metrics.all { (key, value) ->
+            key.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}")) && value.isFinite()
+        }) { "Participant metrics must have safe keys and finite numeric values." }
     }
 }
 

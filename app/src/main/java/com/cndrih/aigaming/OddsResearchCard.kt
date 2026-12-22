@@ -30,7 +30,14 @@ fun OddsResearchCard(sport: String) {
     var status by remember { mutableStateOf("Search for current public odds for a match, player contest, race or event.") }
     var report by remember { mutableStateOf<AiSportsOddsReport?>(null) }
 
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("AI WEB ODDS RESEARCH", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text("Current public prices · $sport", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -77,11 +84,7 @@ fun OddsResearchCard(sport: String) {
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (loading) "Researching odds…" else "Research current odds") }
             if (loading) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                repeat(2) {
-                    Surface(Modifier.fillMaxWidth().height(48.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp)) {}
-                }
+                ShimmerSkeletonContent(lines = 3, showLeadingAvatar = false)
             }
             report?.let { data ->
                 HorizontalDivider()

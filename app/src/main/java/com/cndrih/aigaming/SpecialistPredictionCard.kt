@@ -18,6 +18,10 @@ import com.cndrih.aigaming.domain.*
 import com.cndrih.aigaming.data.SpecialistPredictionHistoryEntry
 import com.cndrih.aigaming.data.SpecialistPredictionHistoryStore
 import com.cndrih.aigaming.data.StoredSportsFixture
+import com.cndrih.aigaming.data.EntityAliasJsonParser
+import com.cndrih.aigaming.data.VerifiedSportHistoryStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.Date
 import java.text.SimpleDateFormat
@@ -40,6 +44,7 @@ fun SpecialistPredictionCard(sport: SportDefinition, selectedFixture: StoredSpor
     var history by remember(sport.id) { mutableStateOf(historyStore.recent(sport.id, limit = 6)) }
     var openedHistory by remember { mutableStateOf<SpecialistPredictionHistoryEntry?>(null) }
     var values by rememberSaveable(sport.id) { mutableStateOf(fields.associate { field -> field.key to when (field.key) { "format" -> "T20"; "code" -> "GAELIC_FOOTBALL"; else -> "" } }) }
+    var historyPrefillStatus by remember(sport.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(sport.id, selectedFixture?.providerId, selectedFixture?.fixtureId) {
         selectedFixture?.let { fixture ->
             if (fixture.sport.equals(sport.id, true) || fixture.sport.equals(sport.providerSportCode, true)) {
@@ -51,6 +56,67 @@ fun SpecialistPredictionCard(sport: SportDefinition, selectedFixture: StoredSpor
                 )
                 val matchingFields = eventNames.filterKeys { key -> fields.any { it.key == key } }
                 if (matchingFields.isNotEmpty()) values = values + matchingFields
+
+                if (sport.id == "rugby-union") {
+                    historyPrefillStatus = "Looking for alias-matched licensed Rugby Union performance history…"
+                    try {
+                        val preferences = context.getSharedPreferences("history_gateway_settings", android.content.Context.MODE_PRIVATE)
+                        val aliases = EntityAliasMatcher(EntityAliasJsonParser.parse(
+                            preferences.getString("aliases_json", "[]") ?: "[]"
+                        ))
+                        val records = withContext(Dispatchers.IO) {
+                            VerifiedSportHistoryStore(context.applicationContext).use { store ->
+                                store.recordsForSport("rugby-union")
+                            }
+                        }
+                        val historyProviderId = records.firstOrNull()?.providerId.orEmpty()
+                        val homeAlias = aliases.resolve(AliasEntityType.PARTICIPANT, historyProviderId, null, fixture.homeTeam)
+                            as? AliasResolution.Matched
+                            ?: throw IllegalArgumentException("Home team has no exact canonical alias.")
+                        val awayAlias = aliases.resolve(AliasEntityType.PARTICIPANT, historyProviderId, null, fixture.awayTeam)
+                            as? AliasResolution.Matched
+                            ?: throw IllegalArgumentException("Away team has no exact canonical alias.")
+                        val competitionAlias = aliases.resolve(
+                            AliasEntityType.COMPETITION, historyProviderId, null, fixture.competition
+                        ) as? AliasResolution.Matched
+                        val seasonId = preferences.getString("season_id", null)
+                        val historySnapshot = RugbyUnionHistoryInputFactory.create(
+                            homeTeamId = homeAlias.canonicalId,
+                            awayTeamId = awayAlias.canonicalId,
+                            homeTeamName = fixture.homeTeam,
+                            awayTeamName = fixture.awayTeam,
+                            records = records,
+                            asOfEpochMs = System.currentTimeMillis(),
+                            eventStartAtEpochMs = fixture.startAtEpochMs,
+                            competitionId = competitionAlias?.canonicalId,
+                            seasonId = seasonId
+                        )
+                        val input = historySnapshot.input
+                        values = values + mapOf(
+                            "home" to fixture.homeTeam,
+                            "away" to fixture.awayTeam,
+                            "hAttack" to input.homeAttackPointsPer22Entry.toString(),
+                            "hDefence" to input.homeDefencePointsAllowedPer22Entry.toString(),
+                            "aAttack" to input.awayAttackPointsPer22Entry.toString(),
+                            "aDefence" to input.awayDefencePointsAllowedPer22Entry.toString(),
+                            "entries" to input.expected22EntriesPerTeam.toString(),
+                            "hSetPiece" to input.homeSetPiecePointsAdjustment.toString(),
+                            "aSetPiece" to input.awaySetPiecePointsAdjustment.toString(),
+                            "hDiscipline" to input.homeDisciplinePointsAdjustment.toString(),
+                            "aDiscipline" to input.awayDisciplinePointsAdjustment.toString(),
+                            "hRoster" to input.homeRosterPointsAdjustment.toString(),
+                            "aRoster" to input.awayRosterPointsAdjustment.toString(),
+                            "homeAdv" to input.homeAdvantagePoints.toString(),
+                            "sd" to input.marginStandardDeviation.toString(),
+                            "hSamples" to input.homeMatchesUsed.toString(),
+                            "aSamples" to input.awayMatchesUsed.toString(),
+                            "age" to input.dataAgeMinutes.toString()
+                        )
+                        historyPrefillStatus = "Prefilled from ${historySnapshot.historicalEventsUsed} verified Rugby Union events · ${input.homeMatchesUsed} home samples · ${input.awayMatchesUsed} away samples · ${historySnapshot.competitionId} / ${historySnapshot.seasonId}."
+                    } catch (error: Exception) {
+                        historyPrefillStatus = "Verified Rugby Union history was not applied: ${error.message ?: error.javaClass.simpleName} Enter provider-backed statistics manually; final scores alone are insufficient."
+                    }
+                }
             }
         }
     }
@@ -78,7 +144,14 @@ fun SpecialistPredictionCard(sport: SportDefinition, selectedFixture: StoredSpor
         (listOf(model) + lines.toList() + "Evidence quality: ${evidence.name}. This is a research baseline, not a calibrated guarantee.").joinToString("\n")
 
     val fieldGroups = remember(fields) { fields }
-    Card(shape = RoundedCornerShape(22.dp)) {
+    Card(shape = RoundedCornerShape(22.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("SPORT-SPECIFIC PREDICTION ENGINE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(sport.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -91,6 +164,12 @@ fun SpecialistPredictionCard(sport: SportDefinition, selectedFixture: StoredSpor
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+            historyPrefillStatus?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (it.startsWith("Looking for")) {
+                    ShimmerSkeletonContent(lines = 2, showLeadingAvatar = true)
+                }
             }
             fieldGroups.forEach { field ->
                 OutlinedTextField(
@@ -622,7 +701,14 @@ private fun predictionFields(sportId: String): List<PredictionField> {
 fun SportInsightsCard(sport: SportDefinition) {
     val guide = remember(sport.id) { SportMarketCatalog.forSport(sport.id) }
     val playbook = remember(sport.id) { GameAnalysisPlaybook.profileFor(sport.id) }
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("SPORT GUIDE & MARKET STRATEGY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(guide.description, style = MaterialTheme.typography.bodyMedium)
@@ -652,7 +738,14 @@ fun OddsPayoutToolsCard() {
     var placeFraction by rememberSaveable { mutableStateOf("5") }
     var result by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("ODDS & PAYOUT CALCULATOR", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

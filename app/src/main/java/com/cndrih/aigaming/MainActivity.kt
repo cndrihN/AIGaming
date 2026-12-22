@@ -94,6 +94,7 @@ import com.cndrih.aigaming.data.BookmakerPlatformCatalog
 import com.cndrih.aigaming.data.CanonicalEventStore
 import com.cndrih.aigaming.data.OddsApiEventMapper
 import com.cndrih.aigaming.data.OddsApiSportsFeedMapper
+import com.cndrih.aigaming.data.VerifiedSportHistoryStore
 import com.cndrih.aigaming.ui.theme.AIGamingTheme
 import com.cndrih.aigaming.ui.theme.GreenPrimary
 
@@ -339,7 +340,14 @@ private fun DashboardScreen(
                 }
             }
             item {
-                Card(shape = RoundedCornerShape(20.dp)) {
+                Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("CONNECTED SPORTS FEED", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -432,7 +440,14 @@ private fun DashboardScreen(
 
 @Composable
 private fun ImportedFixtureCard(fixture: StoredSportsFixture, onAnalyse: () -> Unit) {
-    Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+    Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(fixture.competition, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -499,9 +514,17 @@ private fun FixtureCarousel() {
 @Composable
 private fun HeroInsightCard() {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        shape = RoundedCornerShape(24.dp)
+        shape = RoundedCornerShape(24.dp),
+        elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -534,7 +557,14 @@ private fun SuggestionPill(label: String) {
 
 @Composable
 private fun FixtureCard(fixture: FixturePreview) {
-    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(fixture.competition, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -624,7 +654,14 @@ private fun PredictionsScreen(
             )
         }
         item {
-            Card(shape = RoundedCornerShape(18.dp)) {
+            Card(shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("SPORT CATEGORY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Box {
@@ -657,7 +694,14 @@ private fun PredictionsScreen(
         }
         if (selectedFixture != null) {
             item {
-                Card(shape = RoundedCornerShape(18.dp)) {
+                Card(shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("SELECTED PROVIDER EVENT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text(selectedFixture.competition, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -681,7 +725,14 @@ private fun PredictionsScreen(
         item { AiCurrencyConverterCard() }
         if (selectedSport.id == "football" || selectedSport.id == "uefa-champions-league") {
             item {
-                Card(shape = RoundedCornerShape(20.dp)) {
+                Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("FOOTBALL · POISSON xG BASELINE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -863,7 +914,14 @@ private fun PredictionsScreen(
                 }
             }
             item {
-                Card(shape = RoundedCornerShape(18.dp)) {
+                Card(shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("FOOTBALL TRACKING · LAST 100", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text("Settled predictions: ${metrics.settledCount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -899,7 +957,14 @@ private fun EloPredictionLabCard(sport: SportDefinition) {
     var prediction by remember { mutableStateOf<EloContestPrediction?>(null) }
     var status by remember { mutableStateOf("Enter verified rating snapshots to calculate a two-outcome baseline.") }
 
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("PLAYER RATING · ELO BASELINE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text("Two-outcome head-to-head model for ${sport.displayName}.")
@@ -1032,7 +1097,14 @@ private fun GameAnalysisPlaybookCard(sport: SportDefinition) {
     val profile = remember(sport.id) { GameAnalysisPlaybook.forSport(sport.id) }
     var expanded by rememberSaveable(sport.id) { mutableStateOf(false) }
 
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("GAME-BY-GAME ANALYSIS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(sport.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -1072,7 +1144,14 @@ private fun MarketValueComparisonCard(
     }
     var status by remember { mutableStateOf("Enter the current decimal odds for each mutually exclusive outcome.") }
 
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("ODDS & VALUE CHECK", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text("Compare your model with a no-vig market price. This is analysis, not a bet instruction.")
@@ -1185,7 +1264,14 @@ internal fun BookmakerComparisonCard(
         )
     }.sortedByDescending { it.second.decimalOdds }
 
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("BOOKMAKER COMPARISON", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -1244,6 +1330,7 @@ internal fun BookmakerComparisonCard(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (fxLoading) "Researching exchange rate…" else "AI research " + payoutCurrency + " → PGK rate") }
+                if (fxLoading) ShimmerSkeletonContent(lines = 2, showLeadingAvatar = false)
             }
             Button(
                 enabled = !loading,
@@ -1300,6 +1387,7 @@ internal fun BookmakerComparisonCard(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (loading) "Fetching…" else "Fetch latest bookmaker prices") }
+            if (loading) ShimmerSkeletonContent(lines = 3, showLeadingAvatar = true)
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             matchedEvent?.let { event ->
@@ -1435,7 +1523,14 @@ internal fun BookmakerComparisonCard(
 
 @Composable
 private fun SportModelPendingCard(sport: SportDefinition) {
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("MODEL PIPELINE IN DEVELOPMENT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
             Text(sport.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1491,7 +1586,14 @@ private fun PredictionResultCard(
     explaining: Boolean,
     onExplain: () -> Unit
 ) {
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("SCENARIO OUTPUT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(result.modelName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1521,6 +1623,7 @@ private fun PredictionResultCard(
                 enabled = !explaining,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (explaining) "Generating explanation…" else "Generate AI explanation") }
+            if (explaining) ShimmerSkeletonContent(lines = 3, showLeadingAvatar = false)
             if (aiStatus.isNotBlank()) {
                 Text(aiStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1547,7 +1650,14 @@ private fun PredictionHistoryCard(
     onSettle: (MatchOutcome) -> Unit,
     allowSettle: Boolean = true
 ) {
-    Card(shape = RoundedCornerShape(16.dp)) {
+    Card(shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 record.input.homeTeam + " vs " + record.input.awayTeam,
@@ -1599,7 +1709,14 @@ private fun InsightsScreen(modifier: Modifier = Modifier) {
             Text("A transparent record of what the model gets right—and wrong.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
-            Card(shape = RoundedCornerShape(20.dp)) {
+            Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("VERIFIED OUTCOME TRACKING", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text("$settledCount settled scenarios", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1686,7 +1803,14 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
             Text("Personalize your intelligence workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
-            Card(shape = RoundedCornerShape(20.dp)) {
+            Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("APPEARANCE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1697,7 +1821,14 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
             }
         }
         item {
-            Card(shape = RoundedCornerShape(20.dp)) {
+            Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("OPENAI-COMPATIBLE MODEL PROVIDERS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text("Save multiple named providers and switch the active model. Each API key is encrypted in its own Android Keystore slot.")
@@ -1834,7 +1965,14 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
             }
         }
         item {
-            Card(shape = RoundedCornerShape(20.dp)) {
+            Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("AI WEB SEARCH & BACKGROUND RESEARCH", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text("The active AI model can call read-only web, recent-news and image-search functions. AIGaming executes them off the UI thread and returns source links for team/player research and exchange rates.")
@@ -1898,7 +2036,14 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
             }
         }
         item {
-            Card(shape = RoundedCornerShape(20.dp)) {
+            Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("SPORTS DATA PROVIDERS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text("Connect a licensed API or a feed whose terms permit automated access. API keys are encrypted separately for each provider.")
@@ -2007,6 +2152,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (sportsTesting) "Testing…" else "Test fixtures endpoint") }
+                    if (sportsTesting) ShimmerSkeletonContent(lines = 2, showLeadingAvatar = false)
                     Text(sportsStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (sportsProfiles.isNotEmpty()) {
                         HorizontalDivider()
@@ -2066,7 +2212,14 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
             var historyStatus by remember { mutableStateOf("Configure the gateway and exact provider-to-canonical aliases before syncing. Provider secrets stay server-side.") }
             var historySyncing by remember { mutableStateOf(false) }
             var cachedHistory by remember { mutableStateOf(FootballHistoryCacheStore(context.applicationContext).latest()) }
-            Card(shape = RoundedCornerShape(20.dp)) {
+            Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("LICENSED HISTORICAL RESULTS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text("Sync completed results through your AIGaming gateway. The gateway must enforce provider licence rights for historical access and app display.")
@@ -2115,9 +2268,15 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                     fromEpochMs = from,
                                     toEpochMs = to
                                 )
-                                val mappedMatches = withContext(Dispatchers.IO) {
-                                    CanonicalEventStore(context.applicationContext).use { store ->
-                                        LicensedHistoryIngestionService(store).ingest(snapshot, aliases)
+                                val (mappedMatches, verifiedRecordCount) = withContext(Dispatchers.IO) {
+                                    val verifiedStore = VerifiedSportHistoryStore(context.applicationContext)
+                                    try {
+                                        val matches = CanonicalEventStore(context.applicationContext).use { store ->
+                                            LicensedHistoryIngestionService(store, verifiedStore).ingest(snapshot, aliases)
+                                        }
+                                        matches to verifiedStore.countForSport(historySportId.trim())
+                                    } finally {
+                                        verifiedStore.close()
                                     }
                                 }
                                 val canonicalCompetition = mappedMatches.firstOrNull()?.competitionId
@@ -2128,9 +2287,11 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                         canonicalCompetition, canonicalSeason, snapshot.providerId, snapshot.retrievedAtEpochMs, mappedMatches
                                     )
                                     cachedHistory = FootballHistoryCacheStore(context.applicationContext).latest()
-                                    historyStatus = "Sync complete: ${snapshot.events.size} licensed finished events received; ${mappedMatches.size} football results resolved and cached for the Prediction Lab."
+                                    historyStatus = "Sync complete: ${snapshot.events.size} licensed finished events received; ${mappedMatches.size} Football results and ${verifiedRecordCount} verified multi-sport records cached."
+                                } else if (verifiedRecordCount > 0) {
+                                    historyStatus = "Sync complete: ${snapshot.events.size} licensed finished events received; ${verifiedRecordCount} alias-resolved ${historySportId} history records cached. Prediction fields are populated only when the provider supplies the required sport-specific metrics."
                                 } else {
-                                    historyStatus = "Gateway returned ${snapshot.events.size} finished events, but none passed exact alias/result validation. Add the correct competition and participant aliases; no unresolved data was sent to the model."
+                                    historyStatus = "Gateway returned ${snapshot.events.size} finished events, but none passed exact participant/competition alias validation. No unresolved data was sent to a prediction model."
                                 }
                             } catch (error: Exception) {
                                 historyStatus = "Historical sync failed: " + (error.message ?: error.javaClass.simpleName)
@@ -2151,13 +2312,21 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                         historyStatus = "Gateway token removed from this device."
                     }, modifier = Modifier.fillMaxWidth()) { Text("Remove gateway token") }
                     Text(historyStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Gateway metrics can include provider-supplied numeric fields in result.participants[].metrics. Rugby Union requires attack_points_per_22_entry, defence_points_allowed_per_22_entry and entries_per_match; optional set_piece_points_adjustment, discipline_points_adjustment and roster_points_adjustment are also accepted. Final scores alone do not create these inputs.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Expected query: /v1/historical-results?sportId=…&competitionId=…&seasonId=…&from=…&to=…. Configure vendor credentials and licensing on the gateway server, not in this app.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
         item {
-            Card(shape = RoundedCornerShape(20.dp)) {
+            Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(
+        defaultElevation = 0.dp,
+        pressedElevation = 0.dp,
+        focusedElevation = 0.dp,
+        hoveredElevation = 0.dp,
+        draggedElevation = 0.dp,
+        disabledElevation = 0.dp
+    )) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("LIVE BOOKMAKER ODDS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text(
@@ -2226,6 +2395,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (oddsApiTesting) "Testing…" else "Test connection & load sport keys") }
+                    if (oddsApiTesting) ShimmerSkeletonContent(lines = 2, showLeadingAvatar = false)
                     if (oddsApiSports.isNotEmpty()) {
                         Text("Available sport keys", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         oddsApiSports.take(30).forEach { sport ->
