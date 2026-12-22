@@ -76,6 +76,45 @@ jobs:
           arch: x86_64
           profile: pixel_2
           script: gradle --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
+      - name: Capture app UI on Android 11 (API 30)
+        if: always()
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86
+          profile: pixel_2
+          script: |
+            mkdir -p artifacts/screenshots
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell monkey -p com.cndrih.aigaming -c android.intent.category.LAUNCHER 1
+            sleep 10
+            adb exec-out screencap -p > artifacts/screenshots/android-11-home.png
+      - name: Capture app UI on Android 15 (API 35)
+        if: always()
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            mkdir -p artifacts/screenshots
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell monkey -p com.cndrih.aigaming -c android.intent.category.LAUNCHER 1
+            sleep 10
+            adb exec-out screencap -p > artifacts/screenshots/android-15-home.png
+      - name: Upload app UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aigaming-ui-screenshots
+          path: artifacts/screenshots/*.png
+          if-no-files-found: warn
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
