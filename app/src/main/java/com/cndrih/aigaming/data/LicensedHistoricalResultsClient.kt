@@ -73,6 +73,24 @@ class LicensedHistoricalResultsClient(
             ) {
                 throw SecurityException("Provider licence does not permit historical results and app display.")
             }
+            val coverage = root.optJSONObject("coverage")
+                ?: throw SecurityException("Provider coverage metadata is missing.")
+            val coverageCompetitions = coverage.optJSONArray("competitionIds")
+                ?: throw SecurityException("Provider competition coverage is missing.")
+            val coversCompetition = (0 until coverageCompetitions.length()).any {
+                coverageCompetitions.optString(it) == competitionId
+            }
+            val coverageFrom = coverage.optLong("fromEpochMs", 0L)
+            val coverageTo = coverage.optLong("toEpochMs", 0L)
+            if (!coverage.optBoolean("active", false) ||
+                !coverage.optBoolean("historicalResults", false) ||
+                !coverage.optBoolean("appDisplay", false) ||
+                coverage.optString("sportId") != sportId ||
+                !coversCompetition || coverageFrom <= 0L || coverageTo < coverageFrom ||
+                coverageFrom > fromEpochMs || coverageTo < toEpochMs
+            ) {
+                throw SecurityException("Provider licence does not cover the requested sport, competition and date range.")
+            }
             val retrievedAt = root.optLong("retrievedAtEpochMs", 0L)
             require(retrievedAt > 0L) { "Gateway retrieval timestamp is missing." }
             val eventsJson = root.optJSONArray("events")
