@@ -719,6 +719,8 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
     var providerName by remember { mutableStateOf(prefs.getString("provider_name", "My AI provider") ?: "My AI provider") }
     var baseUrl by remember { mutableStateOf(prefs.getString("base_url", "https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
     var model by remember { mutableStateOf(prefs.getString("model", "gpt-4.1-mini") ?: "gpt-4.1-mini") }
+    var aiApiKeyHeader by remember { mutableStateOf(prefs.getString("ai_key_header", "Authorization") ?: "Authorization") }
+    var aiApiKeyPrefix by remember { mutableStateOf(prefs.getString("ai_key_prefix", "Bearer ") ?: "Bearer ") }
     var apiKey by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("No changes saved in this session.") }
     var showKey by remember { mutableStateOf(false) }
@@ -758,6 +760,8 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                     OutlinedTextField(providerName, { providerName = it }, label = { Text("Provider name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("API base URL") }, supportingText = { Text("Example: https://api.openai.com/v1") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(model, { model = it }, label = { Text("Model ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(aiApiKeyHeader, { aiApiKeyHeader = it }, label = { Text("API key header") }, supportingText = { Text("Default: Authorization") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(aiApiKeyPrefix, { aiApiKeyPrefix = it }, label = { Text("API key prefix") }, supportingText = { Text("Default: Bearer + space") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(
                         apiKey, { apiKey = it },
                         label = { Text("API key (leave blank to keep current key)") },
@@ -775,7 +779,13 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                                 try {
                                     val secret = apiKey.takeIf { it.isNotBlank() } ?: SecureApiKeyStore(context).read().orEmpty()
                                     val result = OpenAiCompatibleClient().complete(
-                                        AiProviderConfig(baseUrl.trim().trimEnd('/'), model.trim(), secret),
+                                        AiProviderConfig(
+                                            baseUrl.trim().trimEnd('/'),
+                                            model.trim(),
+                                            secret,
+                                            aiApiKeyHeader.trim(),
+                                            aiApiKeyPrefix
+                                        ),
                                         "You are a connection test. Reply briefly.",
                                         "Reply with exactly: AIGaming connection successful"
                                     )
@@ -797,7 +807,13 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                             } else if (model.isBlank() || normalized.isBlank()) {
                                 status = "Base URL and model ID are required."
                             } else {
-                                prefs.edit().putString("provider_name", providerName).putString("base_url", normalized).putString("model", model.trim()).apply()
+                                prefs.edit()
+                                    .putString("provider_name", providerName)
+                                    .putString("base_url", normalized)
+                                    .putString("model", model.trim())
+                                    .putString("ai_key_header", aiApiKeyHeader.trim())
+                                    .putString("ai_key_prefix", aiApiKeyPrefix)
+                                    .apply()
                                 try {
                                     if (apiKey.isNotBlank()) SecureApiKeyStore(context).save(apiKey.trim())
                                     apiKey = ""
