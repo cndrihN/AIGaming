@@ -1,31 +1,48 @@
 # AIGaming — Sports Intelligence for Android
 
-A native Android sports research and prediction companion. AIGaming combines fixture context, odds movement, statistical baselines and configurable OpenAI-compatible models to produce transparent probability estimates—not guarantees.
+A native Android sports research and prediction companion. AIGaming combines permitted sports-data feeds, transparent statistical baselines, odds context and configurable OpenAI-compatible models to produce probability estimates—not guarantees.
 
 ## Product principles
-- Evidence first: show source, timestamp, freshness and missing-data warnings.
+- Evidence first: display source, timestamps, freshness, sample sizes and missing-data warnings.
 - Probability, not certainty: never promise winnings or label a selection guaranteed.
-- User control: configurable AI endpoint, API key and model; secrets protected by Android Keystore.
+- Statistical integrity: calculate probabilities in deterministic domain models; AI explains supplied evidence and cannot change the underlying probabilities.
+- User control: configurable AI endpoints, model IDs and API keys; credentials protected with Android Keystore-backed encryption.
 - Responsible data access: use licensed APIs and permitted public sources. Do not bypass bet365 authentication, access controls, geoblocking or robots restrictions.
 - No wagering: the app researches and tracks predictions; it does not place bets.
 
 ## Android requirements
-- Kotlin + Jetpack Compose + Material 3
-- Min SDK 30, target SDK 37
-- Dark and light themes with green accent
-- Adaptive layouts, fixture cards, refresh, bottom navigation and prediction history
+- Kotlin, Jetpack Compose and Material 3.
+- Min SDK 30; target SDK 37.
+- Dark and light themes with green accent.
+- Adaptive layouts, fixture cards, auto carousel, refresh, bottom navigation, prediction history and provider settings.
 
-## Planned capabilities
-1. Fixture dashboard, leagues, sport filters and odds comparison.
-2. Prediction markets (1X2, totals, BTTS where data supports them), probability ranges and rationale.
-3. OpenAI-compatible chat-completions provider profiles with custom base URL, model and API key.
-4. Provider adapters for licensed sports feeds, caching, rate limits and attribution.
-5. Backtesting, calibration, tracked outcomes and transparent performance metrics.
+## Implemented foundation
+- Fixture dashboard with clearly labelled demo fixtures and configurable normalized sports-feed profiles.
+- Local fixture/odds cache and prediction history.
+- Poisson football scoreline baseline for 1X2, totals, BTTS and likely scorelines.
+- Venue-aware, shrinkage-adjusted football expected-goals baseline (FootballStrengthEstimator) with explicit sample/evidence quality.
+- OpenAI-compatible Chat Completions client and encrypted API-key storage.
+- Settled-outcome accuracy and Brier score reporting.
+
+The football strength estimator is a pure domain component. Historical result ingestion, team aggregation, fixture-to-prediction UI wiring, recency weighting and backtesting remain integration milestones; the app must not imply those data are already connected.
+
+## Remaining major milestones
+1. Fix and keep CI green; add persistence, provider and Compose UI integration tests.
+2. Historical results ingestion with canonical team/competition IDs and provenance.
+3. Automatic team aggregates, xG generation and fixture-to-Prediction-Lab workflow.
+4. Walk-forward backtesting, calibration, log loss and bookmaker-implied benchmarks.
+5. Provider-specific licensed adapters for fixtures, results, odds, lineups and injuries.
+6. Separate sport-specific models for basketball, tennis, cricket, rugby and other sports.
+7. Odds movement, cross-bookmaker comparison and market-value analysis.
+8. Multiple named AI provider profiles, selection, connection testing and failover.
+9. Live match centre, event updates and user-configurable notifications.
+10. Advanced analytics, favourites, watchlists and competition/team filters.
+11. Security, accessibility, performance, device compatibility and release-signing validation.
 
 ## Build
-Open in Android Studio with JDK 17+ and Android SDK 37. CI uses a provisioned Gradle installation and runs the debug build and unit tests.
+Open in Android Studio with JDK 17+ and Android SDK. CI currently compiles against SDK 36 while targeting API 37; compile SDK should be raised when API 37 is available in the SDK repository.
 
 ## Security
 Never commit API keys or private credentials. User API keys are encrypted with an Android Keystore-backed AES-GCM key. Do not log authorization headers or prompts containing secrets.
 
-See [Architecture](docs/ARCHITECTURE.md), [Provider integration](docs/PROVIDERS.md) and [Responsible predictions](docs/RESPONSIBLE_PREDICTIONS.md).
+See Architecture, Sports Data Integration, Providers and Responsible Predictions documentation in the docs directory.
