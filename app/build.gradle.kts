@@ -30,7 +30,8 @@ android {
     }
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             if (releaseSigningConfigured) signingConfig = signingConfigs.getByName("release")
         }
     }
