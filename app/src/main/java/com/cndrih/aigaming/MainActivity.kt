@@ -1225,8 +1225,8 @@ private fun BookmakerComparisonCard(
                                     } else {
                                         val rate = fxQuote?.targetPerUnit
                                         if (rate != null && rate.isFinite() && rate > 0.0) {
-                                            val grossPng = estimate.grossReturn * rate
-                                            val netPng = estimate.netProfit * rate
+                                            val grossPng = AiCurrencyMath.convert(estimate.grossReturn, rate)
+                                            val netPng = AiCurrencyMath.convert(estimate.netProfit, rate)
                                             Text(
                                                 "≈ PGK K" + String.format(java.util.Locale.US, "%,.2f", grossPng) +
                                                     " gross · K" + String.format(java.util.Locale.US, "%,.2f", netPng) + " net",
