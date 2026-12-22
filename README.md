@@ -25,6 +25,8 @@ A native Android multi-sport research and prediction companion covering the comp
 - HistoricalFootballMatch, FootballHistoryAggregator, FootballStrengthEstimator and FootballPredictionInputFactory: a pure, tested domain pipeline from completed results to venue-specific xG and Poisson input.
 - OpenAI-compatible Chat Completions client and encrypted API-key storage.
 - Settled-outcome accuracy and Brier score reporting.
+- Sport-specific individual-game analysis playbooks covering all 36 categories, including pre-match checks, market approaches, live-game context and no-play conditions.
+- No-vig market comparison with fair prices, probability edge and expected return per unit stake; uncalibrated/limited-evidence models are explicitly restricted to research-only analysis.
 
 Historical results ingestion from providers, persistence, team alias mapping, fixture-to-Prediction-Lab UI wiring, recency weighting and backtesting remain integration milestones. The app must not imply historical data are already connected to the dashboard.
 
@@ -47,4 +49,4 @@ Open in Android Studio with JDK 17+ and Android SDK. CI currently compiles again
 ## Security
 Never commit API keys or private credentials. User API keys are encrypted with an Android Keystore-backed AES-GCM key. Do not log authorization headers or prompts containing secrets.
 
-See Architecture, Sports Data Integration, Providers and Responsible Predictions documentation in the docs directory.
+See `docs/ROADMAP.md` for milestones and `docs/BETTING_TECHNIQUES.md` for the individual-game analysis playbook and price-evaluation method, alongside Architecture, Sports Data Integration, Providers and Responsible Predictions.
