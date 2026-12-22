@@ -1,6 +1,8 @@
 package com.cndrih.aigaming.ui.redesign
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -1753,6 +1755,7 @@ private fun FixtureMiniCard(
 
 @Composable
 private fun FixtureCard(fixture: StoredSportsFixture, onClick: () -> Unit) {
+    val context = LocalContext.current
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -1772,7 +1775,27 @@ private fun FixtureCard(fixture: StoredSportsFixture, onClick: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(formatKickoff(fixture.startAtEpochMs), style = MaterialTheme.typography.bodySmall)
-                Text(fixture.oddsCount.toString() + " sourced prices", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (fixture.oddsCount > 0) fixture.oddsCount.toString() + " sourced prices" else "No odds retrieved",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            fixture.sourceUrls.take(2).forEach { sourceUrl ->
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sourceUrl)))
+                        }
+                    },
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Text(
+                        "Source · " + sourceUrl.substringAfter("://").substringBefore('/').removePrefix("www."),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
