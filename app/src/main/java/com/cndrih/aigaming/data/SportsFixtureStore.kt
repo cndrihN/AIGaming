@@ -134,7 +134,8 @@ class SportsFixtureStore(context: Context) : SQLiteOpenHelper(
                 (SELECT COUNT(*) FROM $ODDS o
                  WHERE o.provider_id = f.provider_id AND o.fixture_id = f.fixture_id) AS odds_count
             FROM $FIXTURES f
-            WHERE f.start_at >= ? AND lower(f.status) NOT IN ('finished', 'final', 'cancelled', 'canceled')
+            WHERE (f.start_at >= ? OR lower(f.status) IN ('live', 'in_play', 'in-play'))
+              AND lower(f.status) NOT IN ('finished', 'final', 'cancelled', 'canceled')
             ORDER BY f.start_at ASC
             LIMIT ?
         """.trimIndent()
