@@ -57,8 +57,20 @@ fun TeamsPlayersHub(sport: String) {
                     ?: error("The configured AI model has no saved API key.")
                 val webKey = SecureApiKeyStore(context.applicationContext).read("brave_search")
                     ?: error("Add a Brave Search API key in Settings to enable AI web research.")
+                val selectedModel = if (aiProfile.model.equals(AiModelCatalogClient.AUTOMATIC_MODEL_ID, ignoreCase = true)) {
+                    val availableModels = AiModelCatalogClient().listModels(
+                        baseUrl = aiProfile.baseUrl,
+                        apiKey = aiKey,
+                        apiKeyHeader = aiProfile.apiKeyHeader,
+                        apiKeyPrefix = aiProfile.apiKeyPrefix
+                    )
+                    AiModelCatalogClient().selectAutomaticModel(availableModels)
+                        ?: error("The endpoint did not return a usable chat model.")
+                } else {
+                    aiProfile.model
+                }
                 val result = AiSportsResearchAgent().research(
-                    config = AiProviderConfig(aiProfile.baseUrl, aiProfile.model, aiKey, aiProfile.apiKeyHeader, aiProfile.apiKeyPrefix),
+                    config = AiProviderConfig(aiProfile.baseUrl, selectedModel, aiKey, aiProfile.apiKeyHeader, aiProfile.apiKeyPrefix),
                     braveApiKey = webKey,
                     sport = sport,
                     query = searchQuery.trim(),
