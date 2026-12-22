@@ -120,6 +120,6 @@ object SportScenarioPredictionEngine {
             else -> "LIMITED · scenario inputs only"
         }
         return SportScenarioResult(input.sportId, input.participantA, input.participantB, a, draw, b, label, evidence,
-            "Sport-aware pairwise scenario baseline · \${sport.displayName}", p.featureSummary)
+            "Sport-aware pairwise scenario baseline · ${sport.displayName}", p.featureSummary)
     }
 }
