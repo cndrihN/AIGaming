@@ -33,13 +33,17 @@ class SportRegistryTest {
         assertEquals(SportModelFamily.TEAM_SCORE, uefa.modelFamily)
     }
 
-    @Test fun onlyFootballIsMarkedAsCurrentlyImplemented() {
+    @Test fun baselineReadinessIsExplicit() {
         assertEquals(listOf("football"), SportRegistry.all.filter {
             it.availability == ModelAvailability.FOOTBALL_BASELINE
         }.map { it.id })
-        assertTrue(SportRegistry.all.filter { it.id != "football" }.all {
-            it.availability == ModelAvailability.MODEL_PIPELINE_PENDING
-        })
+        assertEquals(listOf("darts", "snooker", "table-tennis", "tennis"),
+            SportRegistry.all.filter {
+                it.availability == ModelAvailability.ELO_HEAD_TO_HEAD_BASELINE
+            }.map { it.id })
+        assertTrue(SportRegistry.all.filter {
+            it.id !in setOf("football", "darts", "snooker", "table-tennis", "tennis")
+        }.all { it.availability == ModelAvailability.MODEL_PIPELINE_PENDING })
     }
 
     @Test fun unknownCategoryIsRejected() {
