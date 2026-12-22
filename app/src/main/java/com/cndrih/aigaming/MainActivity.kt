@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -172,13 +176,49 @@ private fun DashboardScreen(
                     Text("SAMPLE DATA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                 }
             }
-            items(previewFixtures) { fixture -> FixtureCard(fixture) }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Match carousel", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("AUTO ROTATING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                FixtureCarousel()
+            }
             item {
                 Text(
                     "Odds and fixtures shown here are illustrative preview data, not live bookmaker prices. Connect a permitted sports-data provider in a future setup step.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FixtureCarousel() {
+    val pagerState = rememberPagerState(pageCount = { previewFixtures.size })
+    LaunchedEffect(pagerState) {
+        while (true) {
+            delay(5_000)
+            pagerState.animateScrollToPage((pagerState.currentPage + 1) % previewFixtures.size)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().height(220.dp),
+            pageSpacing = 12.dp
+        ) { page ->
+            FixtureCard(previewFixtures[page])
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            repeat(previewFixtures.size) { index ->
+                val active = pagerState.currentPage == index
+                Surface(
+                    modifier = Modifier.padding(horizontal = 3.dp).size(if (active) 18.dp else 7.dp, 7.dp),
+                    shape = RoundedCornerShape(50),
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                ) {}
             }
         }
     }
