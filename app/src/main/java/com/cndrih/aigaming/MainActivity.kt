@@ -53,6 +53,9 @@ import com.cndrih.aigaming.domain.EloContestPrediction
 import com.cndrih.aigaming.domain.ModelAvailability
 import com.cndrih.aigaming.domain.SportDefinition
 import com.cndrih.aigaming.domain.SportPredictionRouter
+import com.cndrih.aigaming.domain.GameAnalysisPlaybook
+import com.cndrih.aigaming.domain.MarketOutcomeQuote
+import com.cndrih.aigaming.domain.MarketValueAnalyzer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -509,6 +512,7 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+        item { GameAnalysisPlaybookCard(selectedSport) }
         if (selectedSport.id == "football") {
             item {
                 Card(shape = RoundedCornerShape(20.dp)) {
@@ -618,6 +622,17 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
                                 }
                             }
                         }
+                    )
+                }
+                item {
+                    MarketValueComparisonCard(
+                        outcomeNames = listOf(record.input.homeTeam, "Draw", record.input.awayTeam),
+                        modelProbabilities = listOf(
+                            record.result.homeWinProbability,
+                            record.result.drawProbability,
+                            record.result.awayWinProbability
+                        ),
+                        evidenceQuality = record.result.evidenceQuality
                     )
                 }
             }
@@ -787,12 +802,139 @@ private fun EloPredictionLabCard(sport: SportDefinition) {
                 )
                 Text("Evidence: ${result.evidenceQuality.name}", style = MaterialTheme.typography.labelMedium)
                 Text("Model: ${result.modelName}", style = MaterialTheme.typography.bodySmall)
+                MarketValueComparisonCard(
+                    outcomeNames = listOf(
+                        participantA.ifBlank { "Participant A" },
+                        participantB.ifBlank { "Participant B" }
+                    ),
+                    modelProbabilities = listOf(
+                        result.participantAWinProbability,
+                        result.participantBWinProbability
+                    ),
+                    evidenceQuality = result.evidenceQuality
+                )
             }
             Text(
                 "This generic Elo baseline uses rating snapshots, uncertainty, sample counts and data age only. It does not yet model court surface, serve/return, legs, frames, sets, player form or event-specific formats. Inputs are not independently verified, and these scenarios are not yet saved to history.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+@Composable
+private fun GameAnalysisPlaybookCard(sport: SportDefinition) {
+    val profile = remember(sport.id) { GameAnalysisPlaybook.forSport(sport.id) }
+    var expanded by rememberSaveable(sport.id) { mutableStateOf(false) }
+
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("GAME-BY-GAME ANALYSIS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(sport.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(profile.matchupFocus, style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Hide analysis techniques" else "Show analysis techniques")
+            }
+            if (expanded) {
+                Text("PRE-MATCH CHECKLIST", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                profile.preMatchChecklist.forEachIndexed { index, check ->
+                    Text("${index + 1}. $check", style = MaterialTheme.typography.bodySmall)
+                }
+                HorizontalDivider()
+                Text("MARKET SELECTION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(profile.marketApproach, style = MaterialTheme.typography.bodySmall)
+                Text("IN-PLAY FACTORS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(profile.inPlayChecks, style = MaterialTheme.typography.bodySmall)
+                Text("PASS / NO-PLAY CONDITIONS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+                profile.passConditions.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                HorizontalDivider()
+                Text("RESPONSIBLE ANALYSIS RULES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                GameAnalysisPlaybook.corePrinciples.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarketValueComparisonCard(
+    outcomeNames: List<String>,
+    modelProbabilities: List<Double>,
+    evidenceQuality: EvidenceQuality
+) {
+    var odds by remember(outcomeNames) { mutableStateOf(List(outcomeNames.size) { "" }) }
+    var report by remember(outcomeNames, modelProbabilities) {
+        mutableStateOf<com.cndrih.aigaming.domain.MarketValueReport?>(null)
+    }
+    var status by remember { mutableStateOf("Enter the current decimal odds for each mutually exclusive outcome.") }
+
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("ODDS & VALUE CHECK", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Compare your model with a no-vig market price. This is analysis, not a bet instruction.")
+            outcomeNames.forEachIndexed { index, name ->
+                OutlinedTextField(
+                    value = odds[index],
+                    onValueChange = { value ->
+                        odds = odds.toMutableList().also { it[index] = value }
+                    },
+                    label = { Text("$name decimal odds") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Button(
+                onClick = {
+                    try {
+                        val quotes = outcomeNames.mapIndexed { index, name ->
+                            MarketOutcomeQuote(
+                                outcomeName = name,
+                                decimalOdds = odds[index].toDoubleOrNull()
+                                    ?: throw IllegalArgumentException("Enter valid decimal odds for $name.")
+                            )
+                        }
+                        report = MarketValueAnalyzer.analyze(
+                            quotes = quotes,
+                            modelProbabilities = modelProbabilities,
+                            evidenceQuality = evidenceQuality,
+                            modelCalibrationVerified = false
+                        )
+                        status = when (report?.status) {
+                            com.cndrih.aigaming.domain.MarketReviewStatus.LIMITED_EVIDENCE ->
+                                "LIMITED EVIDENCE: this comparison must not be used as a selection."
+                            com.cndrih.aigaming.domain.MarketReviewStatus.MODEL_NOT_CALIBRATED ->
+                                "RESEARCH ONLY: the model has not passed walk-forward calibration. Positive edges are not betting recommendations."
+                            com.cndrih.aigaming.domain.MarketReviewStatus.POSITIVE_EDGE_REQUIRES_REVIEW ->
+                                "Positive model-price difference detected. This requires independent validation; it is not a bet instruction."
+                            else -> "No positive expected-return outcome identified by this model."
+                        }
+                    } catch (error: Exception) {
+                        report = null
+                        status = error.message ?: "Could not compare this market."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Compare odds with model") }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            report?.let { result ->
+                HorizontalDivider()
+                Text("Bookmaker overround: ${String.format(java.util.Locale.US, "%.2f%%", result.overround * 100.0)}")
+                result.outcomes.forEach { outcome ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(outcome.outcomeName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("No-vig market: ${formatPercent(outcome.noVigMarketProbability)} · Model: ${formatPercent(outcome.modelProbability)}")
+                        Text("Probability edge: ${String.format(java.util.Locale.US, "%+.2f pp", outcome.probabilityEdge * 100.0)}")
+                        Text("Expected return per 1 unit stake: ${String.format(java.util.Locale.US, "%+.3f", outcome.expectedReturnPerUnitStake)}")
+                        Text("Model fair odds: ${outcome.modelFairOdds?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "N/A"}")
+                    }
+                }
+                Text(
+                    "The model is currently uncalibrated. Do not treat a positive expected return as evidence of a real or repeatable edge.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
         }
     }
 }
