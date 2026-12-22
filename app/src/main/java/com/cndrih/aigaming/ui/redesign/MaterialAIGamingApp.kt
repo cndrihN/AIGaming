@@ -455,13 +455,19 @@ fun MaterialAIGamingApp() {
                     modifier = Modifier.padding(padding),
                     predictions = predictions,
                     specialistPredictions = specialistPredictions,
-                    loading = isRefreshing || isInitialLoading
+                    loading = isRefreshing || isInitialLoading,
+                    refreshMessage = refreshMessage,
+                    refreshIsError = refreshIsError,
+                    onRefresh = { refreshSportsData(commonSportIds) }
                 )
                 else -> StatisticsScreen(
                     modifier = Modifier.padding(padding),
                     predictions = predictions,
                     specialistPredictions = specialistPredictions,
-                    loading = isRefreshing || isInitialLoading
+                    loading = isRefreshing || isInitialLoading,
+                    refreshMessage = refreshMessage,
+                    refreshIsError = refreshIsError,
+                    onRefresh = { refreshSportsData(commonSportIds) }
                 )
             }
         }
@@ -963,7 +969,10 @@ private fun StrategiesScreen(
     modifier: Modifier,
     predictions: List<PredictionRecord>,
     specialistPredictions: List<SpecialistPredictionHistoryEntry>,
-    loading: Boolean
+    loading: Boolean,
+    refreshMessage: String,
+    refreshIsError: Boolean,
+    onRefresh: () -> Unit
 ) {
     val settled = predictions.filter { it.actualOutcome != null }
     val latest = predictions.firstOrNull()
@@ -993,6 +1002,7 @@ private fun StrategiesScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            if (refreshMessage.isNotBlank()) RefreshStatusCard(refreshMessage, refreshIsError, onRefresh)
             Text("Educational guidance for interpreting predictions and uncertainty.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
@@ -1006,6 +1016,10 @@ private fun StrategiesScreen(
                     icon = Icons.Rounded.AutoAwesome
                 )
             }
+        }
+        if (specialistPredictions.isNotEmpty()) {
+            item { SectionHeader("Recent AI model runs") }
+            items(specialistPredictions.take(5), key = { it.id }) { run -> SpecialistRunCard(run) }
         }
         item { SectionHeader("Recommended Strategies") }
         items(strategies) { (title, body) ->
@@ -1087,7 +1101,10 @@ private fun StatisticsScreen(
     modifier: Modifier,
     predictions: List<PredictionRecord>,
     specialistPredictions: List<SpecialistPredictionHistoryEntry>,
-    loading: Boolean
+    loading: Boolean,
+    refreshMessage: String,
+    refreshIsError: Boolean,
+    onRefresh: () -> Unit
 ) {
     var range by rememberSaveable { mutableStateOf("30 days") }
     val days = when (range) {
@@ -1120,6 +1137,7 @@ private fun StatisticsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            if (refreshMessage.isNotBlank()) RefreshStatusCard(refreshMessage, refreshIsError, onRefresh)
             if (loading && visible.isEmpty() && specialistPredictions.isEmpty()) {
                 com.cndrih.aigaming.ShimmerSkeletonCard(lines = 3)
             }
