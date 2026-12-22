@@ -77,6 +77,7 @@ import com.cndrih.aigaming.data.OddsApiEvent
 import com.cndrih.aigaming.data.OddsApiSettings
 import com.cndrih.aigaming.data.OddsApiSettingsStore
 import com.cndrih.aigaming.data.BookmakerPlatformCatalog
+import com.cndrih.aigaming.data.CurrencyApiRateClient
 import com.cndrih.aigaming.data.CurrencyRateClient
 import com.cndrih.aigaming.data.CurrencyRateSnapshot
 import com.cndrih.aigaming.data.CurrencyRateCacheStore
@@ -1811,7 +1812,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                     Button(onClick = {
                         try {
                             val cadence = fxCadence.toLongOrNull()
-                            require(cadence in listOf(60L, 900L, 3_600L)) { "Select a supported plan cadence." }
+                            require(cadence != null && cadence in listOf(60L, 900L, 3_600L)) { "Select a supported plan cadence." }
                             if (fxApiKey.isNotBlank()) SecureApiKeyStore(context.applicationContext).save(fxApiKey.trim(), "currencyapi")
                             fxPrefs.edit().putLong("expected_refresh_seconds", cadence!!).apply()
                             fxApiKey = ""
