@@ -45,8 +45,10 @@ class SportRegistryTest {
         assertEquals(ModelAvailability.BASEBALL_BASELINE, SportRegistry.requireById("baseball").availability)
         assertEquals(ModelAvailability.BASKETBALL_BASELINE,
             SportRegistry.requireById("basketball").availability)
+        assertEquals(ModelAvailability.RUGBY_UNION_BASELINE,
+            SportRegistry.requireById("rugby-union").availability)
         assertTrue(SportRegistry.all.filter {
-            it.id !in setOf("football", "american-football", "baseball", "basketball", "darts", "snooker", "table-tennis", "tennis")
+            it.id !in setOf("football", "american-football", "baseball", "basketball", "rugby-union", "darts", "snooker", "table-tennis", "tennis")
         }.all { it.availability == ModelAvailability.MODEL_PIPELINE_PENDING })
     }
 
