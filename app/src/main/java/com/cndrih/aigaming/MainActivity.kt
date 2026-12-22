@@ -49,6 +49,9 @@ import com.cndrih.aigaming.data.AiProviderConfig
 import com.cndrih.aigaming.data.AiProviderProfile
 import com.cndrih.aigaming.data.AiProviderProfileStore
 import com.cndrih.aigaming.data.OpenAiCompatibleClient
+import com.cndrih.aigaming.data.AiCurrencyRateStore
+import com.cndrih.aigaming.data.AiSportsResearchAgent
+import com.cndrih.aigaming.data.BraveWebResearchClient
 import com.cndrih.aigaming.data.PredictionHistoryStore
 import com.cndrih.aigaming.data.NormalizedSportsDataClient
 import com.cndrih.aigaming.data.SportsProviderProfile
@@ -74,7 +77,6 @@ import com.cndrih.aigaming.domain.MarketOutcomeQuote
 import com.cndrih.aigaming.domain.MarketValueAnalyzer
 import com.cndrih.aigaming.domain.BookmakerPayoutCalculator
 import com.cndrih.aigaming.domain.EventNameMatcher
-import com.cndrih.aigaming.domain.CurrencyConversionCalculator
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -88,10 +90,6 @@ import com.cndrih.aigaming.data.OddsApiEvent
 import com.cndrih.aigaming.data.OddsApiSettings
 import com.cndrih.aigaming.data.OddsApiSettingsStore
 import com.cndrih.aigaming.data.BookmakerPlatformCatalog
-import com.cndrih.aigaming.data.CurrencyApiRateClient
-import com.cndrih.aigaming.data.CurrencyRateClient
-import com.cndrih.aigaming.data.CurrencyRateSnapshot
-import com.cndrih.aigaming.data.CurrencyRateCacheStore
 import com.cndrih.aigaming.data.CanonicalEventStore
 import com.cndrih.aigaming.data.OddsApiEventMapper
 import com.cndrih.aigaming.ui.theme.AIGamingTheme
@@ -546,7 +544,7 @@ private fun PredictionsScreen(modifier: Modifier = Modifier) {
             }
         }
         item { GameAnalysisPlaybookCard(selectedSport) }
-        item { CurrencyConversionCard() }
+        item { AiCurrencyConverterCard() }
         if (selectedSport.id == "football") {
             item {
                 Card(shape = RoundedCornerShape(20.dp)) {
@@ -1008,191 +1006,6 @@ private fun MarketValueComparisonCard(
 
 
 @Composable
-private fun CurrencyConversionCard() {
-    val context = LocalContext.current
-    val cache = remember { CurrencyRateCacheStore(context.applicationContext) }
-    val scope = rememberCoroutineScope()
-    val currencies = remember { listOf("USD", "AUD", "EUR", "GBP", "NZD", "FJD", "SGD", "JPY", "PGK") }
-    var selectedCurrency by rememberSaveable { mutableStateOf("USD") }
-    var amount by rememberSaveable { mutableStateOf("100.00") }
-    var currencyMenu by remember { mutableStateOf(false) }
-    var snapshot by remember { mutableStateOf(cache.latest("PGK")) }
-    var conversion by remember { mutableStateOf<com.cndrih.aigaming.data.CurrencyConversion?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var explaining by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Fetch the latest published PGK reference rates to convert an amount.") }
-    var aiExplanation by remember { mutableStateOf<String?>(null) }
-
-    fun calculateCurrent() {
-        val value = amount.toDoubleOrNull()
-        val rates = snapshot
-        if (value == null || !value.isFinite() || value < 0.0) {
-            conversion = null
-            status = "Enter a valid non-negative amount."
-            return
-        }
-        if (rates == null) {
-            conversion = null
-            status = "No exchange-rate snapshot is cached. Refresh rates while online."
-            return
-        }
-        try {
-            conversion = CurrencyConversionCalculator.toTarget(value, selectedCurrency, "PGK", rates)
-            status = "Converted with the latest available published reference rate."
-            aiExplanation = null
-        } catch (error: Exception) {
-            conversion = null
-            status = error.message ?: "Could not convert this currency."
-        }
-    }
-
-    Card(shape = RoundedCornerShape(20.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("CURRENCY CONVERTER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text("Convert bookmaker balances, stakes or hypothetical winnings into Papua New Guinea kina (PGK).")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it; conversion = null; aiExplanation = null },
-                    label = { Text("Amount") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                Box {
-                    OutlinedButton(onClick = { currencyMenu = true }) { Text(selectedCurrency) }
-                    DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
-                        currencies.forEach { code ->
-                            DropdownMenuItem(
-                                text = { Text(code) },
-                                onClick = { selectedCurrency = code; currencyMenu = false; conversion = null; aiExplanation = null }
-                            )
-                        }
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = !loading,
-                    onClick = {
-                        scope.launch {
-                            loading = true
-                            status = "Fetching latest PGK reference rates…"
-                            try {
-                                val fxKey = SecureApiKeyStore(context.applicationContext).read("currencyapi")
-                                val fxPrefs = context.getSharedPreferences("fx_provider_settings", Context.MODE_PRIVATE)
-                                val cadence = fxPrefs.getLong("expected_refresh_seconds", 3_600L)
-                                val latest = if (!fxKey.isNullOrBlank()) CurrencyApiRateClient(baseUrl = fxPrefs.getString("base_url", "https://api.currencyapi.com") ?: "https://api.currencyapi.com").fetch(fxKey, "PGK", cadence)
-                                    else CurrencyRateClient().fetch("PGK")
-                                cache.save(latest)
-                                snapshot = latest
-                                calculateCurrent()
-                            } catch (error: Exception) {
-                                val cached = cache.latest("PGK")
-                                if (cached != null) {
-                                    snapshot = cached
-                                    status = "Live refresh failed; using cached provider reference rates."
-                                    calculateCurrent()
-                                } else {
-                                    status = error.message ?: "Could not fetch exchange rates."
-                                }
-                            } finally {
-                                loading = false
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                ) { Text(if (loading) "Refreshing…" else "Refresh rates") }
-                OutlinedButton(
-                    enabled = conversion != null && !explaining,
-                    onClick = {
-                        val result = conversion ?: return@OutlinedButton
-                        val rate = snapshot ?: return@OutlinedButton
-                        scope.launch {
-                            explaining = true
-                            aiExplanation = null
-                            try {
-                                val config = loadActiveAiProviderConfig(context)
-                                val prompt = "Explain this conversion without changing the supplied numbers. " +
-                                    "Identify this as a reference rate, not a guaranteed bank, card, bookmaker or cash-out rate. " +
-                                    "Source amount: " + result.sourceAmount + " " + result.sourceCode +
-                                    ". Target amount: " + String.format(java.util.Locale.US, "%.2f", result.targetAmount) + " PGK" +
-                                    ". Effective rate: 1 " + result.sourceCode + " = " +
-                                    String.format(java.util.Locale.US, "%.6f", result.effectiveRate) + " PGK" +
-                                    ". Rate date UTC: " + java.time.Instant.ofEpochSecond(rate.lastUpdateUnixSeconds).toString() +
-                                    ". Provider: " + rate.provider + ". Mention operator fees and actual payment rates may differ."
-                                val answer = OpenAiCompatibleClient().complete(
-                                    config,
-                                    "You are AIGaming's currency conversion explainer. Explain supplied calculations only. Never invent an exchange rate, alter a numeric result, or provide wagering advice.",
-                                    prompt
-                                )
-                                aiExplanation = answer.text
-                            } catch (error: Exception) {
-                                status = "AI explanation unavailable: " + (error.message ?: error.javaClass.simpleName)
-                            } finally {
-                                explaining = false
-                            }
-                        }
-                    }
-                ) { Text(if (explaining) "Explaining…" else "Explain with AI") }
-            }
-            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            conversion?.let { result ->
-                HorizontalDivider()
-                Text(
-                    String.format(java.util.Locale.US, "%.2f %s", result.sourceAmount, result.sourceCode),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    "K" + String.format(java.util.Locale.US, "%,.2f", result.targetAmount),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    "1 " + result.sourceCode + " = " +
-                        String.format(java.util.Locale.US, "%.6f", result.effectiveRate) + " PGK",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                snapshot?.let { current ->
-                    val nextUpdate = java.time.Instant.ofEpochSecond(current.nextUpdateUnixSeconds)
-                    val rateDate = java.time.Instant.ofEpochSecond(current.lastUpdateUnixSeconds)
-                    Text(
-                        "Reference rate published " + rateDate.toString() + " · next provider update " + nextUpdate.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (System.currentTimeMillis() >= current.nextUpdateUnixSeconds * 1000L) {
-                        Text("Provider update time has passed; refresh before relying on this reference rate.", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            aiExplanation?.let {
-                HorizontalDivider()
-                Text("AI EXPLANATION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Text(it, style = MaterialTheme.typography.bodySmall)
-            }
-            TextButton(onClick = {
-                runCatching {
-                    val url = if (snapshot?.provider == "currencyapi.com") "https://currencyapi.com/" else "https://www.exchangerate-api.com"
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                }
-            }) { Text(if (snapshot?.provider == "currencyapi.com") "Rates supplied by currencyapi.com" else "Rates supplied by ExchangeRate-API") }
-            Text(
-                if (snapshot?.provider == "currencyapi.com") "Using configured currencyapi plan cadence. Published timestamps are authoritative; the selected plan may refresh hourly, every 15 minutes or every 60 seconds. Reference rates are not guaranteed bookmaker/bank settlement rates."
-                else "The free ExchangeRate-API feed updates once per day and requires attribution. Add a currencyapi key in Settings for more frequent reference rates. Decimal betting odds are ratios and are not currency-converted; monetary stakes and returns are.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
 private fun BookmakerComparisonCard(
     homeTeam: String,
     awayTeam: String,
@@ -1203,7 +1016,7 @@ private fun BookmakerComparisonCard(
     val settingsStore = remember { OddsApiSettingsStore(context.applicationContext) }
     val settings = remember { settingsStore.settings() }
     val apiKey = remember { settingsStore.apiKey() }
-    val rateCache = remember { CurrencyRateCacheStore(context.applicationContext) }
+    val aiCurrencyStore = remember { AiCurrencyRateStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val predictedIndex = modelProbabilities.indices.maxByOrNull { modelProbabilities[it] } ?: 0
     val predictedSelection = outcomeNames.getOrNull(predictedIndex).orEmpty()
@@ -1211,7 +1024,7 @@ private fun BookmakerComparisonCard(
     var stake by rememberSaveable(homeTeam, awayTeam) { mutableStateOf("10.00") }
     var payoutCurrency by rememberSaveable(homeTeam, awayTeam) { mutableStateOf("USD") }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
-    var fxSnapshot by remember { mutableStateOf(rateCache.latest("PGK")) }
+    var fxQuote by remember(payoutCurrency) { mutableStateOf(aiCurrencyStore.latest(payoutCurrency, "PGK")) }
     var fxLoading by remember { mutableStateOf(false) }
     var matchedEvent by remember(homeTeam, awayTeam) { mutableStateOf<OddsApiEvent?>(null) }
     var retrievedAt by remember(homeTeam, awayTeam) { mutableStateOf<Long?>(null) }
@@ -1272,20 +1085,25 @@ private fun BookmakerComparisonCard(
                         scope.launch {
                             fxLoading = true
                             try {
-                                val latest = CurrencyRateClient().fetch("PGK")
-                                rateCache.save(latest)
-                                fxSnapshot = latest
+                                val aiStore = AiProviderProfileStore(context.applicationContext).also { it.ensureLegacyProfile() }
+                                val profile = aiStore.activeProfile() ?: error("Add an OpenAI-compatible AI profile in Settings.")
+                                val aiKey = aiStore.apiKey(profile.id) ?: error("Save an API key for the active AI profile.")
+                                val webKey = SecureApiKeyStore(context.applicationContext).read("brave_search")
+                                    ?: error("Add a Brave Search API key in Settings.")
+                                val fresh = AiSportsResearchAgent().researchCurrency(
+                                    AiProviderConfig(profile.baseUrl, profile.model, aiKey, profile.apiKeyHeader, profile.apiKeyPrefix),
+                                    webKey, payoutCurrency, "PGK"
+                                )
+                                aiCurrencyStore.save(fresh)
+                                fxQuote = aiCurrencyStore.latest(payoutCurrency, "PGK")
                             } catch (error: Exception) {
-                                fxSnapshot = rateCache.latest("PGK")
-                                status = "FX refresh failed; " +
-                                    (if (fxSnapshot == null) "no cached PGK reference rate is available." else "cached reference rates are being used.")
-                            } finally {
-                                fxLoading = false
-                            }
+                                status = "AI currency research failed: " + (error.message ?: error.javaClass.simpleName)
+                                fxQuote = aiCurrencyStore.latest(payoutCurrency, "PGK")
+                            } finally { fxLoading = false }
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (fxLoading) "Refreshing PGK reference rates…" else "Refresh USD/AUD/etc. conversion to PGK") }
+                ) { Text(if (fxLoading) "Researching exchange rate…" else "AI research " + payoutCurrency + " → PGK rate") }
             }
             Button(
                 enabled = !loading,
@@ -1405,29 +1223,24 @@ private fun BookmakerComparisonCard(
                                     if (payoutCurrency == "PGK") {
                                         Text("PGK K" + String.format(java.util.Locale.US, "%,.2f", estimate.grossReturn) + " gross return")
                                     } else {
-                                        val conversion = fxSnapshot?.let { rate ->
-                                            runCatching {
-                                                CurrencyConversionCalculator.toTarget(
-                                                    estimate.grossReturn, payoutCurrency, "PGK", rate
-                                                )
-                                            }.getOrNull()
-                                        }
-                                        if (conversion != null) {
-                                            val netPng = CurrencyConversionCalculator.toTarget(
-                                                estimate.netProfit, payoutCurrency, "PGK", fxSnapshot!!
-                                            )
+                                        val rate = fxQuote?.targetPerUnit
+                                        if (rate != null && rate.isFinite() && rate > 0.0) {
+                                            val grossPng = estimate.grossReturn * rate
+                                            val netPng = estimate.netProfit * rate
                                             Text(
-                                                "≈ PGK K" + String.format(java.util.Locale.US, "%,.2f", conversion.targetAmount) +
-                                                    " gross · K" + String.format(java.util.Locale.US, "%,.2f", netPng.targetAmount) + " net",
+                                                "≈ PGK K" + String.format(java.util.Locale.US, "%,.2f", grossPng) +
+                                                    " gross · K" + String.format(java.util.Locale.US, "%,.2f", netPng) + " net",
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                             Text(
-                                                "FX reference date: " + java.time.Instant.ofEpochSecond(conversion.rateDateUnixSeconds).toString(),
+                                                "AI web-researched rate: 1 $payoutCurrency = " +
+                                                    String.format(java.util.Locale.US, "%.6f", rate) + " PGK · " +
+                                                    (fxQuote?.rateDate ?: "date not identified"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         } else {
-                                            Text("Refresh PGK reference rates to show the equivalent Kina payout.")
+                                            Text("Use the AI research button above to find a sourced PGK reference rate.")
                                         }
                                     }
                                 }
@@ -1718,12 +1531,9 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
     var oddsApiStatus by remember { mutableStateOf("No Odds API connection tested in this session.") }
     var oddsApiTesting by remember { mutableStateOf(false) }
     var oddsApiSports by remember { mutableStateOf<List<com.cndrih.aigaming.data.OddsApiSport>>(emptyList()) }
-    val fxPrefs = remember { context.getSharedPreferences("fx_provider_settings", Context.MODE_PRIVATE) }
-    var fxApiKey by remember { mutableStateOf("") }
-    var fxBaseUrl by remember { mutableStateOf(fxPrefs.getString("base_url", "https://api.currencyapi.com") ?: "https://api.currencyapi.com") }
-    var fxCadence by remember { mutableStateOf(fxPrefs.getLong("expected_refresh_seconds", 3_600L).toString()) }
-    var fxMenuExpanded by remember { mutableStateOf(false) }
-    var fxStatus by remember { mutableStateOf("Daily free reference rates remain available as a fallback.") }
+    var braveSearchKey by remember { mutableStateOf("") }
+    var braveSearchStatus by remember { mutableStateOf("Configure Brave Search to enable AI web research.") }
+    var braveSearchTesting by remember { mutableStateOf(false) }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -1881,48 +1691,64 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
         item {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("FOREIGN EXCHANGE RATES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Optional currencyapi.com integration. Select only the refresh cadence included in your purchased plan. You can change the HTTPS endpoint for a compatible currencyapi deployment. The daily free feed remains the fallback.")
-                    OutlinedTextField(value = fxBaseUrl, onValueChange = { fxBaseUrl = it }, label = { Text("Currency API endpoint") }, supportingText = { Text("Default: https://api.currencyapi.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("AI WEB SEARCH & BACKGROUND RESEARCH", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("The active AI model can call read-only web, recent-news and image-search functions. AIGaming executes them off the UI thread and returns source links for team/player research and exchange rates.")
                     OutlinedTextField(
-                        value = fxApiKey, onValueChange = { fxApiKey = it },
-                        label = { Text("currencyapi API key (blank keeps saved key)") },
+                        value = braveSearchKey,
+                        onValueChange = { braveSearchKey = it },
+                        label = { Text("Brave Search API key (blank keeps saved key)") },
                         singleLine = true,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Box {
-                        OutlinedButton(onClick = { fxMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Plan refresh cadence: " + when (fxCadence) {
-                                "60" -> "60 seconds (Medium+)"
-                                "900" -> "15 minutes (Pro)"
-                                else -> "Hourly (Small)"
-                            })
-                        }
-                        DropdownMenu(expanded = fxMenuExpanded, onDismissRequest = { fxMenuExpanded = false }) {
-                            listOf("3600" to "Hourly · Small", "900" to "15 minutes · Pro", "60" to "60 seconds · Medium+").forEach { (seconds, label) ->
-                                DropdownMenuItem(text = { Text(label) }, onClick = { fxCadence = seconds; fxMenuExpanded = false })
+                    OutlinedButton(
+                        enabled = !braveSearchTesting,
+                        onClick = {
+                            scope.launch {
+                                braveSearchTesting = true
+                                braveSearchStatus = "Testing read-only web search…"
+                                try {
+                                    val key = braveSearchKey.takeIf { it.isNotBlank() }
+                                        ?: SecureApiKeyStore(context.applicationContext).read("brave_search").orEmpty()
+                                    require(key.isNotBlank()) { "Enter a Brave Search API key first." }
+                                    val count = BraveWebResearchClient().testConnection(key)
+                                    braveSearchStatus = "Web search connected. Returned $count source pages in the test query."
+                                } catch (error: Exception) {
+                                    braveSearchStatus = "Web search test failed: " + (error.message ?: error.javaClass.simpleName)
+                                } finally { braveSearchTesting = false }
                             }
-                        }
-                    }
-                    Button(onClick = {
-                        try {
-                            val cadence = fxCadence.toLongOrNull()
-                            require(cadence != null && cadence in listOf(60L, 900L, 3_600L)) { "Select a supported plan cadence." }
-                            require(fxBaseUrl.trim().startsWith("https://")) { "Currency API endpoint must use HTTPS." }
-                            if (fxApiKey.isNotBlank()) SecureApiKeyStore(context.applicationContext).save(fxApiKey.trim(), "currencyapi")
-                            fxPrefs.edit().putLong("expected_refresh_seconds", cadence!!).putString("base_url", fxBaseUrl.trim().trimEnd('/')).apply()
-                            fxApiKey = ""
-                            fxStatus = "FX provider settings saved. Credentials are encrypted on this device."
-                        } catch (error: Exception) { fxStatus = error.message ?: "Could not save FX settings." }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Save FX provider settings") }
-                    OutlinedButton(onClick = {
-                        SecureApiKeyStore(context.applicationContext).clear("currencyapi")
-                        fxApiKey = ""
-                        fxStatus = "currencyapi key removed. Daily fallback remains available."
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Remove currencyapi key") }
-                    Text(fxStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Published pricing: Small $12.99/month hourly; Pro $29.99/month every 15 minutes; Medium $69.99/month every 60 seconds. Verify current terms and PGK coverage before subscribing.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (braveSearchTesting) "Testing…" else "Test web search") }
+                    Button(
+                        enabled = braveSearchKey.isNotBlank(),
+                        onClick = {
+                            try {
+                                SecureApiKeyStore(context.applicationContext).save(braveSearchKey.trim(), "brave_search")
+                                braveSearchKey = ""
+                                braveSearchStatus = "Brave Search credential encrypted and saved on this device."
+                            } catch (error: Exception) {
+                                braveSearchStatus = error.message ?: "Could not save the web-search key."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Save web-search key") }
+                    OutlinedButton(
+                        onClick = {
+                            SecureApiKeyStore(context.applicationContext).clear("brave_search")
+                            braveSearchKey = ""
+                            braveSearchStatus = "Web-search key removed. Live AI web research is disabled."
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Remove web-search key") }
+                    Text(
+                        braveSearchStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text("The web-search API is the retrieval tool, not a currency conversion API. Exchange rates are sourced from web results and converted locally. Search/image access may require an eligible Brave plan.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
