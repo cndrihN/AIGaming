@@ -25,6 +25,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun TeamsPlayersHub(
     sport: String,
     provider: SportsProviderProfile,
@@ -238,8 +239,8 @@ private fun TeamProfileCard(team: TeamProfile, selected: Boolean, onClick: () ->
 }
 
 @Composable
-private fun TeamMetric(label: String, value: String) {
-    Column(Modifier.weight(1f)) {
+private fun TeamMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
         Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
