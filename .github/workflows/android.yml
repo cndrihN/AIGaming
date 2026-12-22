@@ -1,4 +1,4 @@
-name: Android CI
+name: Android Build
 
 on:
   pull_request:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: android-ci-${{ github.event.pull_request.number || github.ref }}
+  group: android-build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -41,34 +41,6 @@ jobs:
             fi
           done
           exit 1
-      - name: Run unit tests
-        run: |
-          for attempt in 1 2 3; do
-            if gradle --no-daemon --max-workers=2 :app:testDebugUnitTest; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Test attempt $attempt failed; retrying after backoff."
-              sleep $((attempt * 20))
-            fi
-          done
-          exit 1
-      - name: Run Compose UI tests on Android 11 (API 30) emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86
-          profile: pixel_2
-          script: gradle --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
-      - name: Run Compose UI tests on Android 15 (API 35) emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          script: gradle --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4

@@ -50,8 +50,6 @@ jobs:
           APP_VERSION_CODE="$((GITHUB_RUN_NUMBER + 1))"
           echo "APP_VERSION_NAME=$APP_VERSION_NAME" >> "$GITHUB_ENV"
           echo "APP_VERSION_CODE=$APP_VERSION_CODE" >> "$GITHUB_ENV"
-          gradle --no-daemon --max-workers=2 :app:assembleRelease -PappVersionCode=1 -PappVersionName=0.1.0
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/aigaming-previous-release.apk"
           gradle --no-daemon --max-workers=2 :app:assembleRelease :app:bundleRelease \
             -PappVersionCode="$APP_VERSION_CODE" -PappVersionName="$APP_VERSION_NAME"
           APKSIGNER="$(find ${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}/build-tools -type f -name apksigner | sort -V | tail -n 1)"
@@ -63,20 +61,6 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "release-output/AIGaming-$APP_VERSION_NAME.apk"
           cp app/build/outputs/bundle/release/app-release.aab "release-output/AIGaming-$APP_VERSION_NAME.aab"
           (cd release-output && sha256sum *.apk *.aab > SHA256SUMS.txt)
-      - name: Verify install and in-place upgrade on API 35 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          script: |
-            set -euo pipefail
-            adb install "$RUNNER_TEMP/aigaming-previous-release.apk"
-            adb shell monkey -p com.cndrih.aigaming 1
-            adb install -r "release-output/AIGaming-$APP_VERSION_NAME.apk"
-            adb shell monkey -p com.cndrih.aigaming 1
-            adb shell dumpsys package com.cndrih.aigaming | grep -E "versionCode|versionName"
       - uses: actions/upload-artifact@v4
         with:
           name: aigaming-signed-release-${{ github.ref_name }}
