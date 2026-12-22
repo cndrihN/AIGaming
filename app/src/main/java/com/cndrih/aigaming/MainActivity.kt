@@ -180,12 +180,13 @@ private fun AIGamingApp(
             }
         )
     }
+    val systemDarkMode = androidx.compose.foundation.isSystemInDarkTheme()
     var darkMode by rememberSaveable {
         mutableStateOf(
             when (initialThemeMode) {
                 "DARK" -> true
                 "LIGHT" -> false
-                else -> androidx.compose.foundation.isSystemInDarkTheme()
+                else -> systemDarkMode
             }
         )
     }
