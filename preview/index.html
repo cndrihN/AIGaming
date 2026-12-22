@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AIGaming — Prediction &amp; Strategy UI Preview</title>
+<style>
+  :root{
+    --brand:#00A678; --brand-bright:#00E19A; --brand-deep:#003B2B; --brand-deep2:#0A3D2E;
+    --yellow:#F2C94C; --bg:#0E100F; --surface:#1B1F1D; --surface2:#242927; --surface3:#303634;
+    --border:#3A413E; --text:#fff; --sub:#B9C1BD; --muted:#7D8783;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#080a09;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:32px 16px}
+  h1{font-size:22px;margin-bottom:6px}
+  .lead{color:var(--sub);font-size:14px;margin-bottom:28px;max-width:760px;line-height:1.5}
+  .grid{display:flex;flex-wrap:wrap;gap:28px;justify-content:center}
+  .phone-wrap{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .phone{width:390px;height:800px;background:var(--bg);border:10px solid #222;border-radius:40px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.6);position:relative;display:flex;flex-direction:column}
+  .label{font-size:13px;color:var(--sub);font-weight:600}
+  .status{height:26px;background:#e9eceb;color:#111;font-size:11px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-weight:600}
+  .brandbar{background:linear-gradient(180deg,var(--brand-deep),var(--brand-deep2));display:flex;align-items:center;padding:10px 14px;gap:8px}
+  .brandbar .logo{font-weight:900;font-size:20px;flex:1}
+  .brandbar .logo b{color:var(--yellow)}
+  .pill{border:1px solid var(--brand-bright);border-radius:20px;padding:5px 10px;font-size:11px;color:#fff;white-space:nowrap}
+  .avatar{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--brand-bright);display:grid;place-items:center;font-size:14px}
+  .detailbar{background:var(--brand-deep);display:flex;align-items:center;padding:10px 12px;gap:8px}
+  .detailbar .back{font-size:20px;color:#fff}
+  .detailbar .title{flex:1;text-align:center;font-weight:700;font-size:17px}
+  .body{flex:1;overflow:hidden;padding:10px}
+  .scroll{height:100%;overflow:hidden}
+  .search{background:var(--surface2);border-radius:8px;padding:10px;color:var(--muted);font-size:13px;display:flex;gap:8px;align-items:center;margin-bottom:10px}
+  .cats{display:flex;gap:8px;margin-bottom:12px}
+  .cat{background:var(--surface2);border-radius:10px;width:66px;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;color:var(--sub)}
+  .cat .ic{font-size:20px}
+  .banner{background:var(--brand-deep);border-radius:10px;padding:14px;display:flex;align-items:center;margin-bottom:12px}
+  .banner .copy{flex:1}
+  .banner .kick{color:var(--brand-bright);font-size:9px;font-weight:800;letter-spacing:.5px}
+  .banner h3{font-size:19px;line-height:1.05;margin:6px 0;font-weight:900}
+  .banner h3 span{color:var(--yellow);display:block;font-size:14px}
+  .banner .ic{font-size:38px}
+  .chips{display:flex;gap:6px;overflow:hidden;margin-bottom:12px}
+  .chip{border:1px solid var(--border);border-radius:20px;padding:5px 12px;font-size:11px;color:var(--sub);white-space:nowrap}
+  .chip.on{background:var(--surface2);color:#fff;font-weight:700}
+  .sec{font-size:17px;font-weight:800;margin:12px 2px 8px;display:flex;justify-content:space-between;align-items:center}
+  .sec small{font-size:11px;color:var(--brand-bright);font-weight:600}
+  .card{background:var(--surface);border-radius:10px;padding:12px;margin-bottom:10px}
+  .card h4{font-size:15px;margin-bottom:8px}
+  .card .row{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--text);padding:2px 0}
+  .card .muted{color:var(--muted);font-size:11px}
+  .boost{display:inline-block;background:var(--brand);color:#06120d;font-size:9px;font-weight:900;padding:2px 5px;border-radius:3px}
+  .oddsrow{display:flex;gap:6px;margin-top:8px}
+  .odds{flex:1;background:var(--surface2);border-radius:6px;text-align:center;padding:8px 2px}
+  .odds .p{font-size:13px;font-weight:800;color:var(--yellow)}
+  .odds .l{font-size:10px;color:var(--muted)}
+  .nav{height:60px;background:var(--surface);border-top:1px solid var(--border);display:flex;justify-content:space-around;padding-top:6px}
+  .nav .item{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9px;color:var(--sub)}
+  .nav .item .gi{font-size:18px}
+  .nav .item.on{color:var(--brand-bright)}
+  .nav .item .bal{font-size:9px;color:var(--muted)}
+  .subhead{background:var(--brand-deep);padding:8px 14px;color:var(--sub);font-size:11px;display:flex;justify-content:space-between}
+  .filterrow{display:flex;justify-content:space-between;align-items:center;margin:10px 2px}
+  .ftog{display:flex;gap:6px;align-items:center;background:var(--surface2);padding:5px 8px;border-radius:6px;font-size:11px;color:var(--sub)}
+  .ftog .cb{width:12px;height:12px;background:var(--brand);border-radius:2px;color:#06120d;font-size:10px;display:grid;place-items:center}
+  .quick{background:var(--surface2);padding:6px 10px;border-radius:6px;font-size:11px;color:var(--sub)}
+  .racerow{display:flex;align-items:center;gap:10px;background:var(--surface);border-radius:9px;padding:12px;margin-bottom:8px}
+  .racerow .flag{font-size:22px}
+  .racerow .t{flex:1}
+  .racerow .t b{font-size:13px;display:block}
+  .racerow .t span{font-size:11px;color:var(--muted)}
+  .rb{background:var(--brand);color:#06120d;font-weight:800;font-size:11px;padding:3px 7px;border-radius:4px}
+  .boostbox{border-left:3px solid var(--brand-bright);padding-left:10px}
+  .run{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border)}
+  .run .box{width:30px;height:30px;border-radius:4px;display:grid;place-items:center;font-weight:900;color:#fff}
+  .run .info{flex:1}
+  .run .info b{font-size:13px}
+  .run .info span{font-size:10px;color:var(--muted);display:block}
+  .pc{display:flex;gap:6px}
+  .pc .o{width:64px;text-align:center;background:var(--surface2);border-radius:6px;padding:8px 2px}
+  .pc .o .p{font-weight:800;font-size:13px;color:var(--yellow)}
+  .pc .o .l{font-size:9px;color:var(--muted)}
+  .bar{height:6px;background:var(--surface3);border-radius:4px;margin:4px 0;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--brand-bright)}
+  .grid2{display:flex;gap:8px;margin-bottom:8px}
+  .grid2 .cell{flex:1;background:var(--surface2);border-radius:8px;padding:10px}
+  .grid2 .cell .lab{font-size:10px;color:var(--muted)}
+  .grid2 .cell .val{font-size:13px;font-weight:700;margin-top:3px}
+  .tabs{display:flex;gap:14px;border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:8px}
+  .tabs span{font-size:12px;color:var(--muted)}
+  .tabs span.on{color:#fff;font-weight:700;border-bottom:2px solid var(--brand-bright)}
+  .slip{background:#F5F7F6;color:#111}
+  .slip .top{display:flex;align-items:center;padding:12px;gap:8px}
+  .slip .top .x{font-size:18px;color:var(--muted)}
+  .slip .top .info{flex:1}
+  .slip .top .info b{color:var(--brand-deep);font-size:14px}
+  .slip .top .info div{font-size:10px;color:var(--muted)}
+  .slip .top .p{font-size:20px;font-weight:900}
+  .slip .btns{display:flex;height:46px}
+  .slip .btns div{flex:1;display:grid;place-items:center;font-weight:800;font-size:14px}
+  .slip .btns .a{background:var(--brand-deep);color:var(--brand-bright)}
+  .slip .btns .b{background:var(--surface3);color:#fff}
+  .tag{font-size:9px;background:var(--brand-deep);color:var(--brand-bright);padding:6px 12px;border-radius:6px;display:inline-block;margin-bottom:10px}
+  .note{font-size:11px;color:var(--muted);line-height:1.4;margin-top:8px}
+</style>
+</head>
+<body>
+<h1>AIGaming — Prediction &amp; Strategy UI</h1>
+<p class="lead">Screenshot-faithful Android UI built with Jetpack Compose. Odds are re-framed as model probabilities, bet placement becomes saving a prediction, and my-bets becomes a prediction slip. Every screen below mirrors a Compose screen in <code>ui/sportsbook/</code>.</p>
+
+<div class="grid">
+
+<!-- HOME -->
+<div class="phone-wrap">
+<div class="phone">
+  <div class="status"><span>8:11 PM</span><span>4G 🔋15</span></div>
+  <div class="brandbar"><div class="logo">AI<b>GAMING</b></div><div class="pill">Rewards</div><div class="pill">$0.00 +</div><div class="avatar">👤</div></div>
+  <div class="body"><div class="scroll">
+    <div class="tag">Open Statistical Prediction Lab ›</div>
+    <div class="search">🔍 Search</div>
+    <div class="cats">
+      <div class="cat"><span class="ic">🎮</span>Esports</div>
+      <div class="cat"><span class="ic">⚽</span>Football</div>
+      <div class="cat"><span class="ic">6</span>Scores</div>
+      <div class="cat"><span class="ic">💎</span>Jewels</div>
+      <div class="cat"><span class="ic">🏇</span>Horses</div>
+    </div>
+    <div class="banner"><div class="copy"><div class="kick">STAY IN THE ACTION</div><h3>PLAYER GETS SUBBED?<span>YOUR PREDICTION UPDATES</span></h3></div><div class="ic">📊</div></div>
+    <div class="chips"><span class="chip">Esports</span><span class="chip on">Football</span><span class="chip">NBA</span><span class="chip">Casino</span><span class="chip">NHL</span><span class="chip">Racing</span></div>
+    <div class="sec">Featured Matches <small>View All</small></div>
+    <div class="card">
+      <h4>PREDICTION TREBLE</h4>
+      <div class="muted">Full Time Result</div>
+      <div class="row">⚽ Braga (v Academico Viseu)</div>
+      <div class="row">⚽ Inter Milan (v Lazio)</div>
+      <div class="row">⚽ Sporting (v Estoril)</div>
+      <div style="margin-top:8px"><span class="boost">VALUE BOOST</span> 🔥 864</div>
+      <div class="oddsrow"><div class="odds"><div class="l">2.83 → 3.13</div><div class="p">Combined 33.3%</div></div></div>
+    </div>
+    <div class="card">
+      <h4>HO HO NO CLEAN SHEET</h4>
+      <div class="muted">Both Teams to Score</div>
+      <div class="row">⚽ Yes (Braga v Academico)</div>
+      <div class="row">⚽ Yes (Inter Milan v Lazio)</div>
+      <div class="row">⚽ Yes (Sporting v Estoril)</div>
+      <div style="margin-top:8px"><span class="boost">+5% ACCA BOOST</span></div>
+    </div>
+    <div class="sec">Wed 23 Dec <small>Racing</small></div>
+    <div class="card">
+      <div class="row" style="color:var(--muted)"><span>1</span><span>X</span><span>2</span></div>
+      <div class="oddsrow">
+        <div class="odds" style="flex:2;text-align:left">🇮🇹 Inter Milan</div>
+        <div class="odds"><div class="p">59%</div><div class="l">1</div></div>
+        <div class="odds"><div class="p">24%</div><div class="l">X</div></div>
+        <div class="odds"><div class="p">24%</div><div class="l">2</div></div>
+      </div>
+    </div>
+  </div></div>
+  <div class="nav">
+    <div class="item on"><span class="gi">🏠</span>Home<span class="bal">$0.00</span></div>
+    <div class="item"><span class="gi">🏇</span>Racing</div>
+    <div class="item"><span class="gi">⚽</span>All Sports</div>
+    <div class="item"><span class="gi">📡</span>In-Play</div>
+    <div class="item"><span class="gi">✓</span>My Picks</div>
+    <div class="item"><span class="gi">🎯</span>Insights</div>
+  </div>
+</div>
+<div class="label">Home</div>
+</div>
+
+<!-- RACING -->
+<div class="phone-wrap">
+<div class="phone">
+  <div class="status"><span>8:11 PM</span><span>4G 🔋15</span></div>
+  <div class="detailbar"><span class="back">←</span><span class="title">Racing</span><span style="width:20px"></span></div>
+  <div class="chips" style="margin-top:8px"><span class="chip on">Next to jump</span><span class="chip">Today</span><span class="chip">Wednesday</span><span class="chip">Thursday</span></div>
+  <div class="subhead"><span>🏇 Aus/NZ <span class="cb" style="display:inline-grid">✓</span></span><span>ROW <span class="cb" style="display:inline-grid">✓</span></span></div>
+  <div class="filterrow"><div style="display:flex;gap:6px"><div class="ftog">🏇 ✓</div><div class="ftog">🐕 ✓</div><div class="ftog">🏇 ✓</div></div><div class="quick">Quick Pick ⌄</div></div>
+  <div class="body"><div class="scroll">
+    <div class="sec" style="margin-top:0">NEXT TO JUMP</div>
+    <div class="racerow"><span class="flag">🏇</span><div class="t"><b>Race 8 Globe Derby</b><span>0m 37s</span></div><span class="rb">» 1</span></div>
+    <div class="racerow"><span class="flag">🏇</span><div class="t"><b>Race 4 Darwin</b><span>1m 22s</span></div><span class="rb">» 2</span></div>
+    <div class="racerow"><span class="flag">🐕</span><div class="t"><b>Race 6 Q1 Lakeside</b><span>4m 22s</span></div><span class="rb">» 2</span></div>
+    <div class="racerow"><span class="flag">🐕</span><div class="t"><b>Race 7 Angle Park</b><span>5m</span></div><span class="rb">» 1</span></div>
+    <div class="racerow"><span class="flag">🐕</span><div class="t"><b>Race 8 Bulli</b><span>7m</span></div><span class="rb">» 1</span></div>
+    <div class="racerow"><span class="flag">🏇</span><div class="t"><b>Race 5 Gloucester Park</b><span>9m</span></div><span class="rb">» 2</span></div>
+    <div class="racerow"><span class="flag">🏇</span><div class="t"><b>Race 2 Mandurah</b><span>14m</span></div><span class="rb">» 1</span></div>
+  </div></div>
+  <div class="nav">
+    <div class="item"><span class="gi">🏠</span>Home<span class="bal">$0.00</span></div>
+    <div class="item on"><span class="gi">🏇</span>Racing</div>
+    <div class="item"><span class="gi">⚽</span>All Sports</div>
+    <div class="item"><span class="gi">📡</span>In-Play</div>
+    <div class="item"><span class="gi">✓</span>My Picks</div>
+    <div class="item"><span class="gi">🎯</span>Insights</div>
+  </div>
+</div>
+<div class="label">Racing · Next to jump</div>
+</div>
+
+<!-- RACE DETAIL -->
+<div class="phone-wrap">
+<div class="phone">
+  <div class="status"><span>8:11 PM</span><span>4G 🔋15</span></div>
+  <div class="detailbar"><span class="back">←</span><span class="title">Box 1 Photography</span><span style="width:20px">🔔</span></div>
+  <div class="subhead"><span>20:15 · 4m 0s to post</span><span>390m</span></div>
+  <div class="chips" style="margin-top:8px"><span class="chip on">Fixed</span><span class="chip">Bet Builder</span><span class="chip">Tote</span><span class="chip">Exotics</span></div>
+  <div class="body"><div class="scroll">
+    <div class="card boostbox"><div style="color:var(--brand-bright);font-weight:800;font-size:11px">VALUE BOOST »</div>
+      <div class="run" style="border:0"><div class="box" style="background:#FF4B4B">1</div><div class="info"><b>1 Spin Effects</b><span>Fixed Win</span></div><b style="color:var(--yellow)">92% » 98%</b></div>
+    </div>
+    <div class="card"><div class="row"><b>RACING INSIGHTS</b><span class="muted">Overview and tips ⌄</span></div></div>
+    <div class="filterrow" style="margin-bottom:4px"><b style="font-size:13px">3 Places</b><div style="display:flex;gap:6px"><div class="ftog">Form ⌄</div><div class="ftog">Flucs ✓</div><div class="ftog">Overview ⌄</div></div></div>
+    <div class="row" style="color:var(--muted);font-size:11px;padding:0 2px 6px"><span>No.</span><span>☆</span><span style="flex:1"></span><span>Win ▾</span><span style="width:60px"></span><span>Place</span></div>
+    <div class="run"><div class="box" style="background:#FF4B4B">1</div><div class="info"><b>Spin Effects</b><span>Jeff Crawford 126</span></div><div class="pc"><div class="o"><div class="p">92%</div><div class="l">Win</div></div><div class="o"><div class="p">99%</div><div class="l">Place</div></div></div></div>
+    <div class="run"><div class="box" style="background:#202020;color:#fff">2</div><div class="info"><b>Voodoo Mac</b><span>Ben Mccarthy 54336</span></div><div class="pc"><div class="o"><div class="p">9%</div><div class="l">Win</div></div><div class="o"><div class="p">63%</div><div class="l">Place</div></div></div></div>
+    <div class="run"><div class="box" style="background:#3B82F6">4</div><div class="info"><b>Should You</b><span>David Slocan 82642</span></div><div class="pc"><div class="o"><div class="p">8%</div><div class="l">Win</div></div><div class="o"><div class="p">58%</div><div class="l">Place</div></div></div></div>
+    <div class="run"><div class="box" style="background:#8BC34A">5</div><div class="info"><b>Lady Shazam</b><span>Unknown 11234</span></div><div class="pc"><div class="o"><div class="p">6%</div><div class="l">Win</div></div><div class="o"><div class="p">42%</div><div class="l">Place</div></div></div></div>
+  </div></div>
+  <div class="slip">
+    <div class="top"><span class="x">⌄</span><div class="info"><b>Beetle Boo</b><div>Fixed Win</div><div>Race 6 Q1 Lakeside</div></div><div class="p">51%</div></div>
+    <div class="btns"><div class="a">Set Allocation</div><div class="b">Save Prediction</div></div>
+  </div>
+</div>
+<div class="label">Race detail + selection slip</div>
+</div>
+
+<!-- RUNNER PROFILE -->
+<div class="phone-wrap">
+<div class="phone">
+  <div class="status"><span>8:11 PM</span><span>4G 🔋15</span></div>
+  <div class="detailbar"><span class="back">←</span><span class="title">Beetle Boo</span><span style="width:20px"></span></div>
+  <div style="background:var(--surface);padding:12px 14px">
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--sub)"><span>Win</span><span>Place</span></div>
+    <div style="display:flex;justify-content:space-between;color:var(--brand-bright);font-weight:800;font-size:15px"><span>4.55%</span><span>31.82%</span></div>
+    <div class="bar"><i style="width:4.5%"></i></div><div class="bar"><i style="width:31.8%"></i></div>
+  </div>
+  <div class="body"><div class="scroll">
+    <div class="grid2">
+      <div class="cell"><div class="lab">🐾 Sire</div><div class="val">West On Augie (AUS)</div></div>
+      <div class="cell"><div class="lab">Dam</div><div class="val">Back Seat Betty (AUS)</div></div>
+      <div class="cell"><div class="lab">Type</div><div class="val">Bitch</div></div>
+    </div>
+    <div class="grid2">
+      <div class="cell"><div class="lab">$ Prize Money</div><div class="val">$3,894</div></div>
+      <div class="cell"><div class="lab">Overall</div><div class="val">22-1-1-5</div></div>
+    </div>
+    <div class="grid2">
+      <div class="cell"><div class="lab">📍 Raced Distance</div><div class="val">352 - 457</div></div>
+      <div class="cell"><div class="lab">Winning Distance</div><div class="val">352</div></div>
+    </div>
+    <div class="tabs"><span class="on">Career Stats</span><span>Previous Runs</span></div>
+    <div class="card">
+      <div style="display:flex;gap:24px"><div><div class="muted">DLS</div><b>23</b></div><div><div class="muted">DLW</div><b>139</b></div></div>
+      <hr style="border:0;border-top:1px solid var(--border);margin:10px 0">
+      <div style="display:flex;gap:10px"><div style="flex:1"><div class="muted">Track</div><b>20-1-1-5</b></div><div style="flex:1"><div class="muted">Distance</div><b>21-1-1-5</b></div><div style="flex:1"><div class="muted">Trk/Distance</div><b>19-1-1-5</b></div></div>
+    </div>
+    <div class="run"><div class="info"><b>Pinch Of Salt</b><span>Craig Roberts 53575</span></div><span class="muted">Scratched</span></div>
+    <div class="run"><div class="info"><b>Jungle Cha Cha</b><span>Craig Roberts 53575</span></div></div>
+  </div></div>
+  <div class="slip">
+    <div class="top"><span class="x">⌄</span><div class="info"><b>Beetle Boo</b><div>Fixed Win</div><div>Race 6 Q1 Lakeside</div></div><div class="p">51%</div></div>
+    <div class="btns"><div class="a">Set Allocation</div><div class="b">Save Prediction</div></div>
+  </div>
+</div>
+<div class="label">Greyhound profile</div>
+</div>
+
+<!-- FOOTBALL MATCH -->
+<div class="phone-wrap">
+<div class="phone">
+  <div class="status"><span>8:00 PM</span><span>4G 🔋16</span></div>
+  <div class="detailbar"><span class="back">←</span><span class="title" style="font-size:13px">Italy Super Cup · 23 Dec 06:00</span><span style="width:20px"></span></div>
+  <div style="background:var(--brand-deep);padding:8px;text-align:center;font-weight:800;font-size:17px">Inter Milan v Lazio ⌄</div>
+  <div class="chips" style="margin-top:8px"><span class="chip on">Popular</span><span class="chip">Bet Builder</span><span class="chip">Top Bets</span><span class="chip">Scorers</span></div>
+  <div class="body"><div class="scroll">
+    <div class="card">
+      <div class="row" style="margin-bottom:8px"><b>Full Time Result</b><span class="boost">EARLY PAYOUT</span></div>
+      <div class="oddsrow">
+        <div class="odds"><div class="p">59%</div><div class="l">1 · Inter Milan</div></div>
+        <div class="odds"><div class="p">24%</div><div class="l">X · Draw</div></div>
+        <div class="odds"><div class="p">24%</div><div class="l">2 · Lazio</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px"><b>To Lift the Trophy</b></div>
+      <div class="oddsrow">
+        <div class="odds"><div class="p">74%</div><div class="l">Inter Milan</div></div>
+        <div class="odds"><div class="p">27%</div><div class="l">Lazio</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row"><div><b>Inter Milan &amp; Yes</b><div class="muted">Result / Both Teams to Score</div></div><b style="color:var(--yellow);font-size:20px">26% » 33%</b></div>
+      <div style="margin-top:8px"><span class="boost">VALUE BOOST</span></div>
+    </div>
+    <div class="sec" style="margin-top:4px">Markets <small>See all</small></div>
+    <div class="card"><div class="row"><div><span class="boost">🔥 55.5k</span> <b>Inter Milan</b><div class="muted">Full Time Result</div></div><div class="odds" style="width:60px"><div class="p">59%</div></div></div></div>
+    <div class="card"><div class="row"><div><span class="boost">🔥 30.1k</span> <b>Yes</b><div class="muted">Both Teams to Score</div></div><div class="odds" style="width:60px"><div class="p">67%</div></div></div></div>
+    <div class="card"><div class="row"><div><span class="boost">🔥 10.3k</span> <b>Over 2.5</b><div class="muted">Total Goals</div></div><div class="odds" style="width:60px"><div class="p">67%</div></div></div></div>
+  </div></div>
+  <div class="nav">
+    <div class="item"><span class="gi">🏠</span>Home<span class="bal">$0.00</span></div>
+    <div class="item"><span class="gi">🏇</span>Racing</div>
+    <div class="item"><span class="gi">⚽</span>All Sports</div>
+    <div class="item"><span class="gi">📡</span>In-Play</div>
+    <div class="item"><span class="gi">✓</span>My Picks</div>
+    <div class="item"><span class="gi">🎯</span>Insights</div>
+  </div>
+</div>
+<div class="label">Football match detail</div>
+</div>
+
+<!-- INSIGHTS -->
+<div class="phone-wrap">
+<div class="phone">
+  <div class="status"><span>8:00 PM</span><span>4G 🔋16</span></div>
+  <div class="detailbar"><span class="back">←</span><span class="title">Strategy Hub</span><span style="width:20px"></span></div>
+  <div class="body"><div class="scroll">
+    <div class="card">
+      <h3 style="font-size:20px;margin-bottom:10px">Performance centre</h3>
+      <div style="display:flex;justify-content:space-between">
+        <div><div class="muted">Predictions</div><b style="color:var(--brand-bright);font-size:18px">128</b></div>
+        <div><div class="muted">Resolved</div><b style="color:var(--brand-bright);font-size:18px">96</b></div>
+        <div><div class="muted">Hits</div><b style="color:var(--brand-bright);font-size:18px">61</b></div>
+        <div><div class="muted">ROI</div><b style="color:var(--brand-bright);font-size:18px">+7.4%</b></div>
+      </div>
+      <div class="muted" style="margin-top:10px">Hit rate</div><div class="bar"><i style="width:63%"></i></div>
+    </div>
+    <div class="sec">Strategy notes</div>
+    <div class="card"><span class="boost">STAKING</span> <span class="muted">4 min read</span><h4 style="margin-top:8px">Bankroll discipline with fractional Kelly</h4><div class="muted">Size each prediction by edge, not confidence alone. Cap exposure at 2% of your allocation.</div><div style="color:var(--brand-bright);font-size:11px;margin-top:6px">Confidence 92%</div></div>
+    <div class="card"><span class="boost">ANALYSIS</span> <span class="muted">6 min read</span><h4 style="margin-top:8px">Reading form against market movement</h4><div class="muted">A shortening price with flat form often signals sharp money. Fade with care.</div><div style="color:var(--brand-bright);font-size:11px;margin-top:6px">Confidence 84%</div></div>
+    <div class="card"><span class="boost">MARKETS</span> <span class="muted">3 min read</span><h4 style="margin-top:8px">Why place markets are less volatile</h4><div class="muted">Place probabilities absorb fewer shocks than win markets in small fields.</div><div style="color:var(--brand-bright);font-size:11px;margin-top:6px">Confidence 78%</div></div>
+  </div></div>
+  <div class="nav">
+    <div class="item"><span class="gi">🏠</span>Home<span class="bal">$0.00</span></div>
+    <div class="item"><span class="gi">🏇</span>Racing</div>
+    <div class="item"><span class="gi">⚽</span>All Sports</div>
+    <div class="item"><span class="gi">📡</span>In-Play</div>
+    <div class="item"><span class="gi">✓</span>My Picks</div>
+    <div class="item on"><span class="gi">🎯</span>Insights</div>
+  </div>
+</div>
+<div class="label">Strategy hub</div>
+</div>
+
+</div>
+</body>
+</html>

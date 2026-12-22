@@ -1,7 +1,6 @@
 package com.cndrih.aigaming
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,19 +17,27 @@ class MainActivityComposeSmokeTest {
     fun appLaunchesWithPrimaryNavigation() {
         composeRule.onNodeWithText("AIGAMING").assertExists()
         composeRule.onNodeWithText("Home").assertExists()
-        composeRule.onNodeWithText("Predict").assertExists()
+        composeRule.onNodeWithText("Racing").assertExists()
+        composeRule.onNodeWithText("Insights").assertExists()
     }
 
     @Test
-    fun insightsNavigationRendersPerformanceCentre() {
+    fun insightsNavigationRendersStrategyHub() {
         composeRule.onNodeWithText("Insights").performClick()
         composeRule.onNodeWithText("Performance centre").assertExists()
-        composeRule.onNodeWithText("Recent scenarios").assertExists()
+        composeRule.onNodeWithText("Strategy notes").assertExists()
     }
 
     @Test
-    fun settingsNavigationRendersAppearanceControls() {
-        composeRule.onNodeWithText("Settings").performClick()
-        composeRule.onNodeWithText("Dark theme").assertExists()
+    fun racingNavigationRendersNextToJump() {
+        composeRule.onNodeWithText("Racing").performClick()
+        composeRule.onNodeWithText("NEXT TO JUMP").assertExists()
+    }
+
+    @Test
+    fun statisticalLabToggleRendersPredictionWorkspace() {
+        composeRule.onNodeWithText("Open Statistical Prediction Lab  ›").performClick()
+        composeRule.onNodeWithText("AIGAMING").assertExists()
+        composeRule.onNodeWithText("Predict").assertExists()
     }
 }

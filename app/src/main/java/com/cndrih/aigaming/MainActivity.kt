@@ -101,7 +101,22 @@ import com.cndrih.aigaming.ui.theme.GreenPrimary
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AIGamingApp() }
+        setContent { AIGamingRoot() }
+    }
+}
+
+/**
+ * Entry point with two experiences:
+ * - Sportsbook-style prediction UI (default), modelled on the reference screenshots.
+ * - The full statistical prediction lab (existing functionality), reachable via a toggle.
+ */
+@Composable
+private fun AIGamingRoot() {
+    var useLab by rememberSaveable { mutableStateOf(false) }
+    if (useLab) {
+        AIGamingApp(onOpenSportsbook = { useLab = false })
+    } else {
+        com.cndrih.aigaming.ui.sportsbook.SbApp(onOpenLab = { useLab = true })
     }
 }
 
@@ -127,7 +142,7 @@ private val previewFixtures = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AIGamingApp() {
+private fun AIGamingApp(onOpenSportsbook: () -> Unit = {}) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var darkMode by rememberSaveable { mutableStateOf(true) }
     var refreshToken by remember { mutableIntStateOf(0) }
@@ -145,6 +160,7 @@ private fun AIGamingApp() {
                     },
                     actions = {
                         IconButton(onClick = { refreshToken++ }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh") }
+                        IconButton(onClick = onOpenSportsbook) { Icon(Icons.Default.SportsSoccer, contentDescription = "Sportsbook") }
                     }
                 )
             },
