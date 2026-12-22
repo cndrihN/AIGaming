@@ -166,7 +166,7 @@ fun MaterialAIGamingApp(
                     }
                 }
                 Triple(
-                    runCatching { fixtureStore.upcoming(limit = 500) }.getOrDefault(emptyList()),
+                    runCatching { fixtureStore.currentAndUpcoming(limit = 500) }.getOrDefault(emptyList()),
                     runCatching { historyStore.recent(1000) }.getOrDefault(emptyList()),
                     runCatching { specialistStore.recent(limit = 100) }.getOrDefault(emptyList())
                 )
@@ -413,7 +413,10 @@ private fun isLive(status: String): Boolean {
     val value = status.lowercase(Locale.ROOT)
     return value.contains("live") || value.contains("in-play") ||
         value.contains("in play") || value.contains("in_progress") ||
-        value.contains("in progress")
+        value.contains("in progress") || value == "ht" ||
+        value.contains("half-time") || value.contains("halftime") ||
+        value.contains("1st half") || value.contains("2nd half") ||
+        value.contains("extra time") || value.contains("penalt")
 }
 
 private fun fixtureDate(timestamp: Long): LocalDate =
