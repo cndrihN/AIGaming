@@ -39,6 +39,7 @@ class CurrencyApiRateClient(
             ?.addPathSegments("v3/latest")
             .addQueryParameter("base_currency", base)
             .build()
+            ?: throw IllegalArgumentException("Currency API endpoint URL is invalid.")
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
