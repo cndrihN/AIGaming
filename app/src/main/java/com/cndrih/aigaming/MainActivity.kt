@@ -2163,8 +2163,9 @@ private fun SettingsScreen(modifier: Modifier = Modifier, darkMode: Boolean, onD
                             } finally { historySyncing = false }
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text(if (historySyncing) "Syncing licensed history…" else "Sync & validate historical results") }
-                    if (cachedHistory != null) {
-                        Text("Cached verified football history: ${cachedHistory.matches.size} mapped matches · ${cachedHistory.competitionId} · ${cachedHistory.seasonId}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    val displayedCachedHistory = cachedHistory
+                    if (displayedCachedHistory != null) {
+                        Text("Cached verified football history: ${displayedCachedHistory.matches.size} mapped matches · ${displayedCachedHistory.competitionId} · ${displayedCachedHistory.seasonId}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
                     OutlinedButton(onClick = {
                         FootballHistoryCacheStore(context.applicationContext).clear()
