@@ -1172,7 +1172,8 @@ private fun AiProviderSettingsCard() {
     var endpoint by rememberSaveable {
         mutableStateOf(activeProfile?.baseUrl ?: "https://api.openai.com/v1")
     }
-    var apiKey by rememberSaveable { mutableStateOf("") }
+    // Keep the secret out of Android's saveable instance-state bundle.
+    var apiKey by remember { mutableStateOf("") }
     var selectedModel by rememberSaveable {
         mutableStateOf(activeProfile?.model ?: AiModelCatalogClient.AUTOMATIC_MODEL_ID)
     }
