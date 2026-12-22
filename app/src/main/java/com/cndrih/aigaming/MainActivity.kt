@@ -37,6 +37,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.cndrih.aigaming.data.AiProviderConfig
+import com.cndrih.aigaming.data.AiProviderProfile
+import com.cndrih.aigaming.data.AiProviderProfileStore
 import com.cndrih.aigaming.data.OpenAiCompatibleClient
 import com.cndrih.aigaming.data.PredictionHistoryStore
 import com.cndrih.aigaming.data.NormalizedSportsDataClient
