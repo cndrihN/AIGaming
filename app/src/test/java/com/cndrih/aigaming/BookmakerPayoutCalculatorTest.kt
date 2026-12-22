@@ -21,8 +21,9 @@ class BookmakerPayoutCalculatorTest {
 
     @Test fun eachWayHasSeparateWinPlaceAndUnplacedReturns() {
         val estimate = BookmakerPayoutCalculator.calculateEachWay(10.0, 5.0, 4)
-        assertEquals(2.0, estimate.winStake, 1e-9)
-        assertEquals(2.0, estimate.placeStake, 1e-9)
+        // The total each-way stake is split equally between the win and place bets.
+        assertEquals(5.0, estimate.winStake, 1e-9)
+        assertEquals(5.0, estimate.placeStake, 1e-9)
         assertEquals(2.0, estimate.placeOdds, 1e-9)
         assertEquals(35.0, estimate.grossReturnIfWinner, 1e-9)
         assertEquals(25.0, estimate.netProfitIfWinner, 1e-9)
