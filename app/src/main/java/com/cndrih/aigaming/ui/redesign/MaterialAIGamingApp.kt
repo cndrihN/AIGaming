@@ -105,7 +105,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
-import kotlin.math.max
 
 private enum class PrimaryDestination(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Rounded.Home),
@@ -324,7 +323,9 @@ fun MaterialAIGamingApp(
                         selectedFixture = null
                         showAnalysis = true
                     },
-                    onOpenAiResearch = { onOpenLab(null, true) }
+                    onOpenAiResearch = { onOpenLab(null, true) },
+                    onOpenLab = { onOpenLab(null, false) },
+                    onSeePredictions = { destination = PrimaryDestination.PREDICTIONS }
                 )
                 destination == PrimaryDestination.SPORTS -> SportsScreen(
                     modifier = Modifier.padding(padding),
@@ -451,10 +452,18 @@ private fun HomeDashboardScreen(
     onSeeSports: () -> Unit,
     onFixtureClick: (StoredSportsFixture) -> Unit,
     onPredictionClick: (PredictionRecord) -> Unit,
-    onOpenAiResearch: () -> Unit
+    onOpenAiResearch: () -> Unit,
+    onOpenLab: () -> Unit,
+    onSeePredictions: () -> Unit
 ) {
-    val liveMatches = fixtures.filter { isLive(it.status) }
-    val shownMatches = if (liveMatches.isNotEmpty()) liveMatches else fixtures.take(5)
+    val filteredFixtures = fixtures.filter { fixture ->
+        searchQuery.isBlank() ||
+            fixture.homeTeam.contains(searchQuery, true) ||
+            fixture.awayTeam.contains(searchQuery, true) ||
+            fixture.competition.contains(searchQuery, true)
+    }
+    val liveMatches = filteredFixtures.filter { isLive(it.status) }
+    val shownMatches = if (liveMatches.isNotEmpty()) liveMatches else filteredFixtures.take(5)
     val recentPredictions = predictions.take(3)
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -504,14 +513,14 @@ private fun HomeDashboardScreen(
                 }
             }
         }
-        item { SectionHeader("Top Predictions", action = "View All", onAction = onPredictionClick.let { { } }) }
+        item { SectionHeader("Top Predictions", action = "See All", onAction = onSeePredictions) }
         if (recentPredictions.isEmpty()) {
             item {
                 EmptyCard(
                     title = "Your model predictions will appear here",
                     body = "Generate a prediction from verified statistics in the Prediction Lab. The dashboard does not invent probabilities.",
                     action = "Open Prediction Lab",
-                    onAction = onOpenAiResearch
+                    onAction = onOpenLab
                 )
             }
         } else {
@@ -521,7 +530,7 @@ private fun HomeDashboardScreen(
         }
         item {
             SectionHeader("Upcoming Matches")
-            if (fixtures.isEmpty()) {
+            if (filteredFixtures.isEmpty()) {
                 Text(
                     "Upcoming matches will appear after a permitted data source has supplied fixtures.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -529,7 +538,7 @@ private fun HomeDashboardScreen(
                 )
             }
         }
-        items(fixtures.filterNot { isLive(it.status) }.take(5), key = { it.providerId + ":" + it.fixtureId }) { fixture ->
+        items(filteredFixtures.filterNot { isLive(it.status) }.take(5), key = { it.providerId + ":" + it.fixtureId }) { fixture ->
             FixtureCard(fixture = fixture, onClick = { onFixtureClick(fixture) })
         }
         if (searchQuery.isNotBlank()) {
@@ -1270,9 +1279,6 @@ private fun ProbabilityCell(label: String, probability: Double) {
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
-
-@Composable
-private fun HomeFixturePlaceholder() = Unit
 
 @Composable
 private fun FixtureMiniCard(
