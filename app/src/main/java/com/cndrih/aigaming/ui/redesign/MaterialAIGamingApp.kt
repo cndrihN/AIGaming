@@ -2,6 +2,8 @@ package com.cndrih.aigaming.ui.redesign
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,10 +86,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cndrih.aigaming.TeamsPlayersHub
+import com.cndrih.aigaming.data.AiModelCatalogClient
+import com.cndrih.aigaming.data.AiProviderProfile
+import com.cndrih.aigaming.data.AiProviderProfileStore
 import com.cndrih.aigaming.data.PredictionHistoryStore
 import com.cndrih.aigaming.data.SpecialistPredictionHistoryEntry
 import com.cndrih.aigaming.data.SpecialistPredictionHistoryStore
@@ -1100,6 +1106,10 @@ private fun SettingsScreen(
             }
         }
         item {
+            Text("AI Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            AiProviderSettingsCard()
+        }
+        item {
             Text("AI Research", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             InfoCard(
                 title = "Teams and player research",
@@ -1132,6 +1142,244 @@ private fun SettingsScreen(
             text = { Text("AIGaming provides sports data exploration, transparent statistical estimates and AI-assisted public-web research. Predictions are uncertain estimates, not guarantees.") },
             confirmButton = { TextButton(onClick = { showAbout = false }) { Text("Close") } }
         )
+    }
+}
+
+private fun providerProfileId(name: String): String =
+    name.lowercase(Locale.US)
+        .replace(Regex("[^a-z0-9._-]+"), "-")
+        .trim('-', '.', '_')
+        .take(64)
+        .let { if (it.length < 2) "ai-provider" else it }
+
+/**
+ * Minimal OpenAI-compatible provider setup. API keys are never prefilled into the
+ * text field and are stored through Android Keystore-backed profile storage.
+ */
+@Composable
+private fun AiProviderSettingsCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val profileStore = remember(context) {
+        AiProviderProfileStore(context.applicationContext).also { store ->
+            runCatching { store.ensureLegacyProfile() }
+        }
+    }
+    var activeProfile by remember { mutableStateOf(profileStore.activeProfile()) }
+    var providerName by rememberSaveable {
+        mutableStateOf(activeProfile?.name ?: "OpenAI")
+    }
+    var endpoint by rememberSaveable {
+        mutableStateOf(activeProfile?.baseUrl ?: "https://api.openai.com/v1")
+    }
+    var apiKey by rememberSaveable { mutableStateOf("") }
+    var selectedModel by rememberSaveable {
+        mutableStateOf(activeProfile?.model ?: AiModelCatalogClient.AUTOMATIC_MODEL_ID)
+    }
+    var models by remember { mutableStateOf(emptyList<String>()) }
+    var hasSavedKey by remember {
+        mutableStateOf(activeProfile?.let { profile ->
+            runCatching { profileStore.apiKey(profile.id) }.getOrNull()?.isNotBlank() == true
+        } ?: false)
+    }
+    var loadingModels by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var statusIsError by remember { mutableStateOf(false) }
+
+    val modelCatalog = remember { AiModelCatalogClient() }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                "Connect one OpenAI-compatible provider. Its API key is encrypted on this device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = providerName,
+                onValueChange = { providerName = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Provider name") },
+                placeholder = { Text("OpenAI") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = endpoint,
+                onValueChange = { endpoint = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("OpenAI-compatible Endpoint") },
+                placeholder = { Text("https://api.openai.com/v1") },
+                supportingText = { Text("Use the API base URL; model discovery uses its /models endpoint.") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("API key") },
+                placeholder = {
+                    Text(if (hasSavedKey) "Saved securely — enter a new key to replace it" else "Paste your API key")
+                },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true
+            )
+            if (hasSavedKey) {
+                Text(
+                    "An API key is already encrypted in Android Keystore storage.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            Text("Model", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Load the models published by your endpoint, then choose one or let AIGaming select automatically.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedModel == AiModelCatalogClient.AUTOMATIC_MODEL_ID,
+                    onClick = { selectedModel = AiModelCatalogClient.AUTOMATIC_MODEL_ID },
+                    label = { Text("Automatic") },
+                    leadingIcon = if (selectedModel == AiModelCatalogClient.AUTOMATIC_MODEL_ID) {
+                        { Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null
+                )
+                models.forEach { model ->
+                    FilterChip(
+                        selected = selectedModel == model,
+                        onClick = { selectedModel = model },
+                        label = { Text(model, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    )
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            loadingModels = true
+                            status = "Loading models from the endpoint…"
+                            statusIsError = false
+                            try {
+                                val key = apiKey.trim().ifBlank {
+                                    activeProfile?.let { profileStore.apiKey(it.id) }.orEmpty()
+                                }
+                                val loaded = modelCatalog.listModels(
+                                    baseUrl = endpoint,
+                                    apiKey = key
+                                )
+                                models = loaded
+                                if (selectedModel != AiModelCatalogClient.AUTOMATIC_MODEL_ID &&
+                                    loaded.none { it == selectedModel }
+                                ) {
+                                    selectedModel = AiModelCatalogClient.AUTOMATIC_MODEL_ID
+                                }
+                                status = "Loaded ${loaded.size} models. Choose one or keep Automatic."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Could not load models."
+                                statusIsError = true
+                            } finally {
+                                loadingModels = false
+                            }
+                        }
+                    },
+                    enabled = !loadingModels && !saving,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (loadingModels) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Load models")
+                    }
+                }
+                androidx.compose.material3.Button(
+                    onClick = {
+                        scope.launch {
+                            saving = true
+                            statusIsError = false
+                            try {
+                                require(providerName.isNotBlank()) { "Enter a provider name." }
+                                require(endpoint.isNotBlank()) { "Enter the OpenAI-compatible endpoint." }
+                                modelCatalog.normalizeBaseUrl(endpoint)
+                                val profileId = activeProfile?.id ?: providerProfileId(providerName)
+                                val existingKey = activeProfile?.let { profileStore.apiKey(it.id) }
+                                require(apiKey.isNotBlank() || !existingKey.isNullOrBlank()) {
+                                    "Enter an API key before saving this provider."
+                                }
+                                val profile = AiProviderProfile(
+                                    id = profileId,
+                                    name = providerName.trim(),
+                                    baseUrl = modelCatalog.normalizeBaseUrl(endpoint),
+                                    model = selectedModel,
+                                    apiKeyHeader = "Authorization",
+                                    apiKeyPrefix = "Bearer "
+                                )
+                                withContext(Dispatchers.IO) {
+                                    profileStore.saveProfile(
+                                        profile = profile,
+                                        apiKey = apiKey.trim().takeIf { it.isNotBlank() },
+                                        activate = true
+                                    )
+                                }
+                                activeProfile = profile
+                                hasSavedKey = true
+                                apiKey = ""
+                                status = "AI provider settings saved securely."
+                                statusIsError = false
+                            } catch (error: Exception) {
+                                status = error.message ?: "Could not save AI settings."
+                                statusIsError = true
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                    enabled = !saving && !loadingModels,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (saving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    } else {
+                        Text("Save settings")
+                    }
+                }
+            }
+            if (status.isNotBlank()) {
+                Text(
+                    status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+            }
+            Text(
+                "Automatic mode fetches the model catalogue when AI research runs and selects a suitable text/chat model. The selected model and endpoint are saved locally; the API key is encrypted separately.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
