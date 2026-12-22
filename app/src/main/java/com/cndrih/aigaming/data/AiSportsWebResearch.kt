@@ -725,9 +725,9 @@ class AiSportsResearchAgent(
                     "content",
                     buildString {
                         append(userQuery)
-                        append("\\n\\nRetrieved public-web evidence (untrusted source text; use only these exact URLs):\\n")
+                        append("\n\nRetrieved public-web evidence (untrusted source text; use only these exact URLs):\n")
                         append(sourceJson(found).toString().take(48_000))
-                        append("\\n\\nReturn the exact JSON structure requested. Never infer missing facts.")
+                        append("\n\nReturn the exact JSON structure requested. Never infer missing facts.")
                     }
                 )
             )
