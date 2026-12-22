@@ -1,6 +1,6 @@
 # Prediction engine baselines
 
-AIGaming currently has two transparent statistical domain baselines. Both are deterministic calculations over explicitly supplied inputs. Neither is a claim of production-calibrated accuracy.
+AIGaming currently has two transparent statistical domain baselines plus an individual-game analysis and odds-comparison layer. All are deterministic calculations over explicitly supplied inputs. Neither model is a claim of production-calibrated accuracy.
 
 ## Football: Poisson xG
 
@@ -23,6 +23,12 @@ where `d = ratingA + contextAdvantage - ratingB` and `s = sqrt(ratingScale^2 + d
 The rating updater uses the conventional Elo expected score and a configurable K-factor. A settled win, loss or draw changes the two ratings by equal and opposite amounts.
 
 This is a generic two-outcome baseline. It does not yet include sport-specific surface, serve/return, point, leg, frame, set, match-format, fatigue, event conditions or player-form features. The app's manual Elo scenario is not yet stored in prediction history. Ratings entered by the user are not independently verified.
+
+## Individual-game techniques and odds comparison
+
+`GameAnalysisPlaybook` contains a sport-specific analysis profile for every registry category. Each profile describes matchup factors, pre-match checks, relevant market distinctions, in-play context and pass/no-play conditions. The Prediction Lab displays the profile for the selected category. Global rules prioritize event verification, no-vig price comparison, stale-price checks, missing-data warnings, fixed entertainment budgets and never chasing losses.
+
+`MarketValueAnalyzer` compares a complete mutually exclusive market with model probabilities. It removes proportional overround, reports the no-vig market probability, probability edge, model fair odds and expected return per unit stake (`p × decimalOdds − 1`). It supports two-way and three-way markets. A model marked uncalibrated remains `MODEL_NOT_CALIBRATED`; LIMITED evidence has higher priority and remains `LIMITED_EVIDENCE`. A positive expected-return figure is not a betting recommendation.
 
 ## Explicit support boundaries
 
