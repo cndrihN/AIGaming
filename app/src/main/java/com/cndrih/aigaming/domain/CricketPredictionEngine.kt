@@ -90,13 +90,13 @@ object CricketPredictionEngine {
         val sd = when (input.format) { CricketFormat.TEST -> 85.0; CricketFormat.ODI -> 38.0; CricketFormat.T20 -> 22.0 }
         val winDecisionProbability = cdf(margin / sd)
         val lossDecisionProbability = cdf(-margin / sd)
-        val tieBand = if (input.format == CricketFormat.TEST) 0.0 else (1.0 - winDecisionProbability - lossDecisionProbability).coerceIn(0.0, 0.08)
+        val tieBand = if (input.format == CricketFormat.TEST) 0.0 else (cdf((0.5 - margin) / sd) - cdf((-0.5 - margin) / sd)).coerceIn(0.0, 0.08)
         val draw = if (input.format == CricketFormat.TEST) {
             (input.testDrawPropensity + input.weatherLostOversFraction * 0.7).coerceIn(0.0, 0.9)
         } else tieBand
         val decisive = 1.0 - draw
-        val home = if (input.format == CricketFormat.TEST) winDecisionProbability * decisive else winDecisionProbability.coerceIn(0.0, decisive)
-        val away = 1.0 - draw - home
+        val home = if (input.format == CricketFormat.TEST) winDecisionProbability * decisive else cdf((margin - 0.5) / sd).coerceIn(0.0, decisive)
+        val away = if (input.format == CricketFormat.TEST) 1.0 - draw - home else cdf((-margin - 0.5) / sd).coerceIn(0.0, decisive - home)
         val sample = minOf(input.homeMatchesUsed, input.awayMatchesUsed)
         val evidence = when { sample < 5 || input.dataAgeMinutes > 1440 -> EvidenceQuality.LIMITED; sample < 10 || input.dataAgeMinutes > 240 -> EvidenceQuality.MODERATE; else -> EvidenceQuality.GOOD }
         return CricketPredictionResult(input.format, homeRuns, awayRuns, homeRuns + awayRuns, margin, home, draw, away,
