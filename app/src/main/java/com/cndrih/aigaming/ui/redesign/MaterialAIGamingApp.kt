@@ -94,6 +94,7 @@ import com.cndrih.aigaming.TeamsPlayersHub
 import com.cndrih.aigaming.data.AiModelCatalogClient
 import com.cndrih.aigaming.data.AiProviderProfile
 import com.cndrih.aigaming.data.AiProviderProfileStore
+import com.cndrih.aigaming.data.AiSportsDataPipeline
 import com.cndrih.aigaming.data.PredictionHistoryStore
 import com.cndrih.aigaming.data.SpecialistPredictionHistoryEntry
 import com.cndrih.aigaming.data.SpecialistPredictionHistoryStore
@@ -133,6 +134,7 @@ fun MaterialAIGamingApp() {
     val fixtureStore = remember(context) { SportsFixtureStore(context.applicationContext) }
     val historyStore = remember(context) { PredictionHistoryStore(context.applicationContext) }
     val specialistStore = remember(context) { SpecialistPredictionHistoryStore(context.applicationContext) }
+    val sportsPipeline = remember(context) { AiSportsDataPipeline(context.applicationContext) }
     val scope = rememberCoroutineScope()
 
     var themeMode by remember {
@@ -154,44 +156,105 @@ fun MaterialAIGamingApp() {
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
+    var isInitialLoading by remember { mutableStateOf(true) }
+    var refreshMessage by remember { mutableStateOf("") }
+    var refreshIsError by remember { mutableStateOf(false) }
     var fixtures by remember { mutableStateOf(emptyList<StoredSportsFixture>()) }
     var predictions by remember { mutableStateOf(emptyList<PredictionRecord>()) }
     var specialistPredictions by remember { mutableStateOf(emptyList<SpecialistPredictionHistoryEntry>()) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var cacheStatus by remember { mutableStateOf("") }
 
+    suspend fun loadLocalFromStore() {
+        val data = withContext(Dispatchers.IO) {
+            val retentionHours = preferences.getInt("cache_expiry_hours", 6).coerceIn(1, 24)
+            if (preferences.getBoolean("auto_cache_clearing", true)) {
+                runCatching {
+                    fixtureStore.pruneStaleCache(retentionHours.toLong() * 60L * 60L * 1000L)
+                }
+            }
+            Triple(
+                runCatching { fixtureStore.currentAndUpcoming(limit = 500) }.getOrDefault(emptyList()),
+                runCatching { historyStore.recent(1000) }.getOrDefault(emptyList()),
+                runCatching { specialistStore.recent(limit = 100) }.getOrDefault(emptyList())
+            )
+        }
+        fixtures = data.first
+        predictions = data.second
+        specialistPredictions = data.third
+        isInitialLoading = false
+    }
+
     fun loadLocalData() {
+        if (isRefreshing) return
         scope.launch {
             isRefreshing = true
-            val data = withContext(Dispatchers.IO) {
-                val retentionHours = preferences.getInt("cache_expiry_hours", 6).coerceIn(1, 24)
-                if (preferences.getBoolean("auto_cache_clearing", true)) {
-                    runCatching {
-                        fixtureStore.pruneStaleCache(retentionHours.toLong() * 60L * 60L * 1000L)
-                    }
-                }
-                Triple(
-                    runCatching { fixtureStore.currentAndUpcoming(limit = 500) }.getOrDefault(emptyList()),
-                    runCatching { historyStore.recent(1000) }.getOrDefault(emptyList()),
-                    runCatching { specialistStore.recent(limit = 100) }.getOrDefault(emptyList())
-                )
+            try {
+                loadLocalFromStore()
+            } finally {
+                isRefreshing = false
             }
-            fixtures = data.first
-            predictions = data.second
-            specialistPredictions = data.third
-            isRefreshing = false
+        }
+    }
+
+    fun refreshSportsData(sportIds: List<String>) {
+        if (isRefreshing) return
+        scope.launch {
+            isRefreshing = true
+            refreshIsError = false
+            refreshMessage = "Searching public sports sources and checking their fixture details…"
+            try {
+                val result = sportsPipeline.refresh(sportIds.distinct().take(5))
+                preferences.edit().putLong("last_ai_sports_refresh", result.retrievedAtEpochMs).apply()
+                loadLocalFromStore()
+                refreshIsError = result.fixturesSaved == 0
+                refreshMessage = buildString {
+                    append("Found ").append(result.fixturesDiscovered)
+                        .append(" source-verified fixtures; saved ").append(result.fixturesSaved).append(". ")
+                    append("Generated ").append(result.modelRunsSaved).append(" evidence-backed model runs.")
+                    if (result.modelRunsSkipped > 0) {
+                        append(" ").append(result.modelRunsSkipped).append(" runs skipped because evidence was insufficient or already recent.")
+                    }
+                    result.warnings.forEach { append(" ").append(it) }
+                }
+            } catch (error: Exception) {
+                refreshIsError = true
+                refreshMessage = error.message ?: "Sports data refresh failed. Check your AI Settings and connection."
+                runCatching { loadLocalFromStore() }
+            } finally {
+                isRefreshing = false
+            }
         }
     }
 
     LaunchedEffect(Unit) {
         preferences.edit().putString("theme_mode", themeMode).apply()
-        loadLocalData()
+        loadLocalFromStore()
+        val lastRefresh = preferences.getLong("last_ai_sports_refresh", 0L)
+        val refreshDue = lastRefresh == 0L ||
+            System.currentTimeMillis() - lastRefresh >= 6L * 60L * 60L * 1000L
+        if (refreshDue && sportsPipeline.isConfigured()) {
+            refreshSportsData(commonSportIds)
+        } else if (!sportsPipeline.isConfigured()) {
+            refreshMessage = "Add your AI endpoint and API key in Settings to load current sports data."
+        }
     }
     LaunchedEffect(themeMode) {
         preferences.edit().putString("theme_mode", themeMode).apply()
     }
     LaunchedEffect(refreshKey) {
-        if (refreshKey > 0) loadLocalData()
+        if (refreshKey > 0) {
+            refreshSportsData(selectedSportId?.let { listOf(it) } ?: commonSportIds)
+        }
+    }
+    LaunchedEffect(destination, selectedSportId, fixtures.size) {
+        val sportId = selectedSportId
+        if (destination == PrimaryDestination.SPORTS && sportId != null &&
+            !isRefreshing && fixtures.none { it.sport.equals(sportId, true) } &&
+            sportsPipeline.isConfigured()
+        ) {
+            refreshSportsData(listOf(sportId))
+        }
     }
 
     val selectedSport = selectedSportId?.let { SportRegistry.byId(it) }
@@ -311,7 +374,6 @@ fun MaterialAIGamingApp() {
                             }
                             fixtures = emptyList()
                             cacheStatus = "Cleared " + removed + " cached fixture records and their quote observations. Prediction history was preserved."
-                            refreshKey++
                         }
                     },
                 )
@@ -331,9 +393,12 @@ fun MaterialAIGamingApp() {
                     modifier = Modifier.padding(padding),
                     fixtures = fixtures,
                     predictions = predictions,
-                    loading = isRefreshing,
+                    specialistPredictions = specialistPredictions,
+                    loading = isRefreshing || isInitialLoading,
+                    refreshMessage = refreshMessage,
+                    refreshIsError = refreshIsError,
                     searchQuery = searchQuery,
-                    onRefresh = { loadLocalData() },
+                    onRefresh = { refreshSportsData(commonSportIds) },
                     onSeeSports = { destination = PrimaryDestination.SPORTS },
                     onFixtureClick = {
                         selectedFixture = it
@@ -350,8 +415,12 @@ fun MaterialAIGamingApp() {
                 destination == PrimaryDestination.SPORTS -> SportsScreen(
                     modifier = Modifier.padding(padding),
                     fixtures = fixtures,
+                    loading = isRefreshing || isInitialLoading,
+                    refreshMessage = refreshMessage,
+                    refreshIsError = refreshIsError,
                     searchQuery = searchQuery,
                     selectedSport = selectedSport,
+                    onRefresh = { refreshSportsData(selectedSportId?.let { listOf(it) } ?: commonSportIds) },
                     onSportClick = { selectedSportId = it.id },
                     onFixtureClick = {
                         selectedFixture = it
@@ -364,6 +433,9 @@ fun MaterialAIGamingApp() {
                     fixtures = fixtures,
                     predictions = predictions,
                     specialistPredictions = specialistPredictions,
+                    loading = isRefreshing || isInitialLoading,
+                    refreshMessage = refreshMessage,
+                    refreshIsError = refreshIsError,
                     searchQuery = searchQuery,
                     onFixtureClick = {
                         selectedFixture = it
@@ -378,12 +450,15 @@ fun MaterialAIGamingApp() {
                 )
                 destination == PrimaryDestination.STRATEGIES -> StrategiesScreen(
                     modifier = Modifier.padding(padding),
-                    predictions = predictions
+                    predictions = predictions,
+                    specialistPredictions = specialistPredictions,
+                    loading = isRefreshing || isInitialLoading
                 )
                 else -> StatisticsScreen(
                     modifier = Modifier.padding(padding),
                     predictions = predictions,
-                    specialistPredictions = specialistPredictions
+                    specialistPredictions = specialistPredictions,
+                    loading = isRefreshing || isInitialLoading
                 )
             }
         }
