@@ -94,3 +94,9 @@ object CanonicalResultValidator {
         }
     }
 }
+
+/** A provider-verified event/result pair admitted by the licensed ingestion gateway. */
+data class LicensedHistoricalEvent(
+    val event: CanonicalSportEvent,
+    val result: CanonicalEventResult
+)
