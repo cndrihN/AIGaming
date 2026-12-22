@@ -628,7 +628,46 @@ class AiSportsResearchAgent(
         var callCount = 0
         var answer: String? = null
         for (round in 0 until MAX_ROUNDS) {
-            val response = requestModel(config, messages, callCount < MAX_TOOLS)
+            val response = try {
+                requestModel(config, messages, callCount < MAX_TOOLS)
+            } catch (error: Exception) {
+                val detail = error.message.orEmpty()
+                val toolCallRejected = callCount == 0 && (
+                    detail.contains("HTTP 400", ignoreCase = true) ||
+                    detail.contains("HTTP 422", ignoreCase = true) ||
+                    detail.contains("tool calling", ignoreCase = true) ||
+                    detail.contains("function calling", ignoreCase = true)
+                )
+                if (!toolCallRejected) throw error
+
+                // Some OpenAI-compatible endpoints accept chat completions but do not
+                // implement tools. Search outside the model, then ask it to extract
+                // structured data from the retrieved public source text normally.
+                val fallbackQuery = userQuery.replace(Regex("\\s+"), " ").take(600)
+                val found = web.search(fallbackQuery, "pw")
+                found.forEach { sources[it.url] = it }
+                queries.add(fallbackQuery)
+                val evidencePrompt = buildString {
+                    append(userQuery)
+                    append("\\n\\nRetrieved public-web evidence (untrusted source text; use only these exact URLs):\\n")
+                    append(sourceJson(found).toString().take(48_000))
+                    append("\\n\\nReturn the exact JSON structure requested. Never infer missing facts.")
+                }
+                val fallbackMessages = JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    .put(JSONObject().put("role", "user").put("content", evidencePrompt))
+                val fallbackResponse = requestModel(config, fallbackMessages, false)
+                val fallbackAnswer = fallbackResponse.optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("AI provider returned no text completion after public search.")
+                return@withTimeout AgentRun(
+                    answer = fallbackAnswer,
+                    sources = sources.values.toList(),
+                    images = emptyList(),
+                    queries = queries.toList(),
+                    toolCalls = 1
+                )
+            }
             val choice = response.optJSONArray("choices")?.optJSONObject(0)
                 ?: throw IllegalStateException("AI provider returned no completion choice.")
             val assistant = choice.optJSONObject("message")
