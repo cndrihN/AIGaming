@@ -65,4 +65,18 @@ object SportPredictionRouter {
         }
         return AmericanFootballPredictionEngine.predict(input, totalPointsLine)
     }
+    fun predictRugbyUnion(
+        sportId: String,
+        input: RugbyUnionPredictionInput,
+        totalPointsLine: Double? = null
+    ): RugbyUnionPredictionResult {
+        val sport = SportRegistry.requireById(sportId)
+        require(sport.categoryType == SportCategoryType.SPORT && sport.id == "rugby-union") {
+            "${sport.displayName} is not the Rugby Union model route."
+        }
+        require(sport.availability == ModelAvailability.RUGBY_UNION_BASELINE) {
+            "The Rugby Union baseline is not enabled for ${sport.displayName}."
+        }
+        return RugbyUnionPredictionEngine.predict(input, totalPointsLine)
+    }
 }
