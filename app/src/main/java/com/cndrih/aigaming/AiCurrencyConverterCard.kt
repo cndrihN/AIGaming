@@ -35,9 +35,8 @@ fun AiCurrencyConverterCard() {
     var result by remember { mutableStateOf<Double?>(null) }
     var status by remember { mutableStateOf("AI will search current exchange-rate sources, then calculate the conversion on this device.") }
 
-    fun calculate() {
+    fun calculate(current: StoredAiCurrencyRate? = quote) {
         val amountValue = amount.toDoubleOrNull()
-        val current = quote
         if (amountValue == null || !amountValue.isFinite() || amountValue < 0.0) {
             result = null
             status = "Enter a valid non-negative amount."
@@ -50,6 +49,10 @@ fun AiCurrencyConverterCard() {
         }
         result = amountValue * current.targetPerUnit
         status = "Calculated locally using the AI-researched reference rate. No currency-conversion API is used."
+    }
+
+    LaunchedEffect(quote, amount) {
+        if (quote != null) calculate()
     }
 
     Card(shape = RoundedCornerShape(20.dp)) {
@@ -107,8 +110,9 @@ fun AiCurrencyConverterCard() {
                                 toCode
                             )
                             cache.save(fresh)
-                            quote = cache.latest(fromCode, toCode)
-                            calculate()
+                            val cachedQuote = cache.latest(fromCode, toCode)
+                            quote = cachedQuote
+                            calculate(cachedQuote)
                         } catch (error: Exception) {
                             status = error.message ?: "Unable to research an exchange rate."
                         } finally { loading = false }
@@ -137,6 +141,18 @@ fun AiCurrencyConverterCard() {
                 val ageHours = ((System.currentTimeMillis() - current.retrievedAtEpochMs).coerceAtLeast(0L) / 3_600_000L)
                 if (ageHours >= 24) {
                     Text("This researched rate is at least 24 hours old. Research again before relying on it.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                }
+                val rateAgeDays = current.rateDate?.let { date ->
+                    runCatching {
+                        java.time.temporal.ChronoUnit.DAYS.between(
+                            java.time.LocalDate.parse(date),
+                            java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+                        )
+                    }.getOrNull()
+                }
+                if (rateAgeDays != null && rateAgeDays > 3L) {
+                    Text("The published reference rate is $rateAgeDays days old. Research again before relying on it.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
                 }
                 Text(current.caveat, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
