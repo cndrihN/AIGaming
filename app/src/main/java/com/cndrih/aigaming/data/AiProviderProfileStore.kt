@@ -2,6 +2,7 @@ package com.cndrih.aigaming.data
 
 import android.content.Context
 import org.json.JSONArray
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.util.Locale
 
@@ -96,8 +97,11 @@ class AiProviderProfileStore(context: Context) {
     private fun validateProfile(profile: AiProviderProfile) {
         validateId(profile.id)
         require(profile.name.isNotBlank() && profile.name.length <= 80) { "Provider name must be 1–80 characters." }
-        require(profile.baseUrl.startsWith("https://") || profile.baseUrl.startsWith("http://10.0.2.2")) {
-            "Remote AI endpoints must use HTTPS."
+        val endpoint = profile.baseUrl.trim().toHttpUrlOrNull()
+        require(endpoint != null && (
+            endpoint.scheme == "https" || (endpoint.scheme == "http" && endpoint.host == "10.0.2.2")
+        )) {
+            "AI endpoints must use HTTPS. Only the exact Android emulator host 10.0.2.2 is allowed over HTTP."
         }
         require(profile.model.isNotBlank() && profile.model.length <= 160) { "Model ID is required." }
         require(profile.apiKeyHeader.matches(Regex("[A-Za-z0-9-]{1,64}"))) { "API key header is invalid." }
