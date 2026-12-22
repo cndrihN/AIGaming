@@ -354,14 +354,17 @@ class AiSportsResearchAgent(
                 text.contains(home.lowercase(Locale.ROOT)) && text.contains(away.lowercase(Locale.ROOT))
             }) return@mapNotNull null
 
-            val date = Instant.ofEpochMilli(startAt).atZone(ZoneId.of("UTC")).toLocalDate()
-            val dateForms = listOf(
-                date.toString(),
-                date.format(DateTimeFormatter.ofPattern("d MMM uuuu", Locale.ENGLISH)),
-                date.format(DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.ENGLISH)),
-                date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)),
-                date.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))
-            )
+            val utcDate = Instant.ofEpochMilli(startAt).atZone(ZoneId.of("UTC")).toLocalDate()
+            val sourceLocalDate = runCatching { OffsetDateTime.parse(startText).toLocalDate() }.getOrNull()
+            val dateForms = (listOfNotNull(utcDate, sourceLocalDate).distinct()).flatMap { date ->
+                listOf(
+                    date.toString(),
+                    date.format(DateTimeFormatter.ofPattern("d MMM uuuu", Locale.ENGLISH)),
+                    date.format(DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.ENGLISH)),
+                    date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)),
+                    date.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))
+                )
+            }
             if (dateForms.none { evidence.contains(it.lowercase(Locale.ROOT)) }) return@mapNotNull null
             val stableId = java.util.UUID.nameUUIDFromBytes(
                 "${sportId}|${home.lowercase(Locale.ROOT)}|${away.lowercase(Locale.ROOT)}|$startAt".toByteArray()
@@ -501,7 +504,7 @@ class AiSportsResearchAgent(
             append("If the exact event or a current visible price cannot be verified, return an empty quotes array. ")
             append("Search request: ").append(query)
         }
-        val run = execute(config, braveApiKey, query, system)
+        val run = execute(config, query, system)
         val json = extractJson(run.answer)
             ?: throw IllegalStateException("The AI did not return structured odds research.")
         val knownSources = run.sources.associateBy { it.url }
