@@ -43,7 +43,7 @@ A dark Material Design 3 Android application for five supported sports:
 
 ## AI prediction integration status
 
-The provider configuration, model discovery, chat-completions inference and sports-data provider adapters are implemented. Event snapshots from configured live feeds or the manual form are enriched with provider statistics and (when configured) Tavily search results before being submitted to the selected model. The structured response is validated for required fields and sport-specific market compatibility before being saved and displayed.
+The provider configuration, model discovery, chat-completions inference, sports-data provider adapters and Room-backed automatic prediction cache are implemented. Event snapshots from configured live feeds or the manual form are enriched with provider statistics and (when configured) Tavily search results before being submitted to the selected model. The structured response is validated for required fields and sport-specific market compatibility before being saved and displayed.
 
 Live provider credentials are optional and must be entered by the user in Settings. API-Sports covers football and rugby subject to plan/competition coverage; The Racing API horse search requires Standard and its full horse-results endpoint requires Pro; SportsEdgePro rich greyhound cards require Basic or above. Tavily web search is optional. Scraped pages are only fetched from user-allowlisted HTTPS domains and only when robots.txt permits the path. Site terms may impose additional restrictions; obtain permission where required.
 

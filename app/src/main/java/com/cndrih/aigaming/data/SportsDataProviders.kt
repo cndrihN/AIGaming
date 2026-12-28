@@ -17,6 +17,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.cndrih.aigaming.domain.Sport
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator as SecretKeyGenerator
 import javax.crypto.SecretKey
@@ -127,6 +128,9 @@ object SportsDataConfigStore {
     fun loadAllowedDomainsText(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("scrape_domains", "").orEmpty()
 
+    fun lastUpdatedAt(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("config_updated_at", 0L)
+
     fun save(context: Context, config: SportsDataConfig, domainsText: String) {
         if (config.apiSportsKey.isNotBlank()) SportsProviderSecretStore.save(context, "api_sports_key", config.apiSportsKey)
         if (config.racingUsername.isNotBlank()) SportsProviderSecretStore.save(context, "racing_username", config.racingUsername)
@@ -135,6 +139,7 @@ object SportsDataConfigStore {
         if (config.tavilyApiKey.isNotBlank()) SportsProviderSecretStore.save(context, "tavily_key", config.tavilyApiKey)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("scrape_domains", domainsText)
+            .putLong("config_updated_at", System.currentTimeMillis())
             .apply()
     }
 
@@ -143,6 +148,7 @@ object SportsDataConfigStore {
             .forEach { SportsProviderSecretStore.clear(context, it) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove("scrape_domains")
+            .putLong("config_updated_at", System.currentTimeMillis())
             .apply()
     }
 }
@@ -213,7 +219,8 @@ data class WebSportsEvidence(
 data class SportsDataRefreshResult(
     val events: List<LiveSportsEvent>,
     val sourceMessages: List<String>,
-    val refreshedAt: Long
+    val refreshedAt: Long,
+    val successfulSources: Set<String> = emptySet()
 )
 
 object SportsDataRepository {
@@ -233,15 +240,17 @@ object SportsDataRepository {
     ): SportsDataRefreshResult {
         val events = mutableListOf<LiveSportsEvent>()
         val messages = mutableListOf<String>()
+        val successfulSources = mutableSetOf<String>()
 
         if (config.apiSportsKey.isNotBlank()) {
             runCatching { fetchFootball(config.apiSportsKey, date) }
-                .onSuccess { events += it; messages += "Football: ${it.size} fixture(s) from API-Football." }
+                .onSuccess { events += it; successfulSources += "API-Football"; messages += "Football: ${it.size} fixture(s) from API-Football." }
                 .onFailure { messages += "Football feed: ${it.message ?: "unavailable"}" }
 
             runCatching { fetchRugby(config.apiSportsKey, date) }
                 .onSuccess {
                     events += it
+                    successfulSources += "API-Sports Rugby"
                     val league = it.count { event -> event.sport == Sport.RUGBY_LEAGUE }
                     val union = it.count { event -> event.sport == Sport.RUGBY_UNION }
                     messages += "Rugby: $league league and $union union fixture(s) classified from API-Sports Rugby."
@@ -253,7 +262,7 @@ object SportsDataRepository {
 
         if (config.racingUsername.isNotBlank() && config.racingPassword.isNotBlank()) {
             runCatching { fetchHorseRacing(config, date) }
-                .onSuccess { events += it; messages += "Horse racing: ${it.size} race(s) from The Racing API." }
+                .onSuccess { events += it; successfulSources += "The Racing API"; messages += "Horse racing: ${it.size} race(s) from The Racing API." }
                 .onFailure { messages += "Horse racing feed: ${it.message ?: "unavailable"}" }
         } else {
             messages += "The Racing API credentials not configured; horse racing feed skipped."
@@ -261,7 +270,7 @@ object SportsDataRepository {
 
         if (config.greyhoundApiKey.isNotBlank()) {
             runCatching { fetchGreyhoundRacing(config, date) }
-                .onSuccess { events += it; messages += "Hound racing: ${it.size} race(s) from SportsEdgePro." }
+                .onSuccess { events += it; successfulSources += "SportsEdgePro Greyhound Data API"; messages += "Hound racing: ${it.size} race(s) from SportsEdgePro." }
                 .onFailure { messages += "Hound racing feed: ${it.message ?: "unavailable"}" }
         } else {
             messages += "Greyhound Data API key not configured; hound racing feed skipped."
@@ -270,7 +279,8 @@ object SportsDataRepository {
         return SportsDataRefreshResult(
             events = events.distinctBy { it.id }.sortedBy { it.eventTime },
             sourceMessages = messages,
-            refreshedAt = System.currentTimeMillis()
+            refreshedAt = System.currentTimeMillis(),
+            successfulSources = successfulSources
         )
     }
 

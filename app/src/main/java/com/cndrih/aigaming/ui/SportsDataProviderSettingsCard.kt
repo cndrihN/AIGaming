@@ -120,6 +120,10 @@ fun SportsDataProviderSettingsCard() {
                 color = Muted, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 7.dp)
             )
             Text(
+                "Live event cards are stored in the local Room database. The app fetches feeds at startup and every 15 minutes while open. Predictions run automatically in the background and are cached for one hour; event or refreshed statistics changes invalidate the cached result.",
+                color = Muted, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 7.dp)
+            )
+            Text(
                 "Configured: API-Sports ${if (savedStatus.apiSportsKey.isNotBlank()) "✓" else "—"} · Horse racing ${if (savedStatus.racingUsername.isNotBlank() && savedStatus.racingPassword.isNotBlank()) "✓" else "—"} · Greyhound ${if (savedStatus.greyhoundApiKey.isNotBlank()) "✓" else "—"} · Web search ${if (savedStatus.tavilyApiKey.isNotBlank()) "✓" else "—"}",
                 color = Muted, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 7.dp)
             )
