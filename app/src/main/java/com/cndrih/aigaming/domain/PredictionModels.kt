@@ -39,6 +39,7 @@ data class SportsPrediction(
     val modelName: String = "",
     val dataSource: String = "",
     val sourceReference: String = "",
+    val webSourceReferences: List<String> = emptyList(),
     val generatedAt: Long = 0L
 )
 

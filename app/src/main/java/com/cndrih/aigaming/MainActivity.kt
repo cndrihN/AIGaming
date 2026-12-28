@@ -67,6 +67,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,10 +105,16 @@ import com.cndrih.aigaming.data.ProviderConfigStore
 import com.cndrih.aigaming.data.SportsAiPredictionService
 import com.cndrih.aigaming.data.SportsEventData
 import com.cndrih.aigaming.data.GeneratedPredictionStore
+import com.cndrih.aigaming.data.LiveSportsEvent
+import com.cndrih.aigaming.data.SportsDataConfigStore
+import com.cndrih.aigaming.data.SportsDataRepository
 import com.cndrih.aigaming.ui.AnalyzeEventBottomSheet
+import com.cndrih.aigaming.ui.LiveSportsEventCard
+import com.cndrih.aigaming.ui.SportsDataProviderSettingsCard
 import com.cndrih.aigaming.ui.AiAnalysisSkeletonList
 import com.cndrih.aigaming.ui.ProviderModelsSkeleton
 import java.util.concurrent.Executors
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Search
@@ -182,6 +189,10 @@ private fun SportsApp() {
     var isGeneratingAi by rememberSaveable { mutableStateOf(false) }
     var aiStatusMessage by rememberSaveable { mutableStateOf("") }
     var aiStatusIsError by rememberSaveable { mutableStateOf(false) }
+    var liveEvents by remember(context) { mutableStateOf(emptyList<LiveSportsEvent>()) }
+    var isRefreshingLiveData by rememberSaveable { mutableStateOf(false) }
+    var liveDataStatus by rememberSaveable { mutableStateOf("Live sports feeds have not been refreshed yet.") }
+    var liveDataIsError by rememberSaveable { mutableStateOf(false) }
     var selectedMarket by rememberSaveable { mutableStateOf("Match Winner") }
     var generatedPredictions by remember(context) {
         mutableStateOf(GeneratedPredictionStore.load(context))
@@ -201,6 +212,76 @@ private fun SportsApp() {
         when (sortMode) {
             "Highest preview confidence" -> filtered.sortedByDescending { it.confidence }
             else -> filtered
+        }
+    }
+
+    fun refreshLiveEvents() {
+        if (isRefreshingLiveData) return
+        val config = SportsDataConfigStore.load(context)
+        if (!config.hasAnyProvider) {
+            liveDataStatus = "Configure API-Sports, The Racing API or SportsEdgePro credentials in Settings to load live fixtures and racecards."
+            liveDataIsError = true
+            return
+        }
+        isRefreshingLiveData = true
+        liveDataStatus = "Fetching today's fixtures and racecards from configured sports providers…"
+        liveDataIsError = false
+        ProviderExecutor.execute {
+            try {
+                val result = SportsDataRepository.refreshToday(config)
+                MainThreadHandler.post {
+                    liveEvents = result.events
+                    isRefreshingLiveData = false
+                    liveDataStatus = result.sourceMessages.joinToString("  •  ")
+                    liveDataIsError = result.events.isEmpty()
+                }
+            } catch (error: Exception) {
+                MainThreadHandler.post {
+                    isRefreshingLiveData = false
+                    liveDataStatus = error.message ?: "Unable to refresh sports data."
+                    liveDataIsError = true
+                }
+            }
+        }
+    }
+
+    fun analyseLiveEvent(event: LiveSportsEvent) {
+        if (isGeneratingAi) return
+        isGeneratingAi = true
+        aiStatusMessage = "Enriching ${event.eventName} with provider statistics and web research…"
+        aiStatusIsError = false
+        ProviderExecutor.execute {
+            try {
+                val sportsConfig = SportsDataConfigStore.load(context)
+                val (eventInput, evidence) = SportsDataRepository.enrichForAi(event, sportsConfig)
+                val aiProvider = ProviderConfigStore.load(context)
+                val generated = SportsAiPredictionService.generatePrediction(aiProvider, eventInput)
+                val updated = listOf(generated) +
+                    GeneratedPredictionStore.load(context).filterNot { it.id == generated.id }
+                GeneratedPredictionStore.save(context, updated)
+                MainThreadHandler.post {
+                    generatedPredictions = updated
+                    selectedSportName = generated.sport.name
+                    activeTabName = MainTab.HOME.name
+                    isGeneratingAi = false
+                    aiStatusMessage = "Analysed by ${aiProvider.providerName} · ${aiProvider.model}; ${evidence.size} web source(s) found. Source facts are not independently verified."
+                    aiStatusIsError = false
+                }
+            } catch (error: Exception) {
+                MainThreadHandler.post {
+                    isGeneratingAi = false
+                    aiStatusMessage = error.message ?: "Unable to analyse this event."
+                    aiStatusIsError = true
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (SportsDataConfigStore.load(context).hasAnyProvider) refreshLiveEvents()
+        while (true) {
+            delay(15 * 60 * 1000L)
+            if (SportsDataConfigStore.load(context).hasAnyProvider) refreshLiveEvents()
         }
     }
 
@@ -280,6 +361,12 @@ private fun SportsApp() {
                             isGeneratingAi = isGeneratingAi,
                             aiStatusMessage = aiStatusMessage,
                             aiStatusIsError = aiStatusIsError,
+                            liveEvents = liveEvents,
+                            isRefreshingLiveData = isRefreshingLiveData,
+                            liveDataStatus = liveDataStatus,
+                            liveDataIsError = liveDataIsError,
+                            onRefreshLiveData = { refreshLiveEvents() },
+                            onAnalyseLiveEvent = { analyseLiveEvent(it) },
                             onPredictionSelected = {
                                 pendingPredictionId = it.id
                                 showDisclaimer = true
@@ -437,6 +524,12 @@ private fun HomeScreen(
     isGeneratingAi: Boolean,
     aiStatusMessage: String,
     aiStatusIsError: Boolean,
+    liveEvents: List<LiveSportsEvent>,
+    isRefreshingLiveData: Boolean,
+    liveDataStatus: String,
+    liveDataIsError: Boolean,
+    onRefreshLiveData: () -> Unit,
+    onAnalyseLiveEvent: (LiveSportsEvent) -> Unit,
     onPredictionSelected: (SportsPrediction) -> Unit
 ) {
     Column(
@@ -458,6 +551,56 @@ private fun HomeScreen(
         }
         Spacer(Modifier.height(14.dp))
         PreviewNotice()
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Live fixtures & racecards", color = MainText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Automatic provider updates", color = MutedText, fontSize = 10.sp)
+            }
+            OutlinedButton(
+                onClick = onRefreshLiveData,
+                enabled = !isRefreshingLiveData,
+                border = BorderStroke(1.dp, AccentGreen)
+            ) {
+                if (isRefreshingLiveData) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), color = AccentGreen, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(if (isRefreshingLiveData) "Refreshing" else "Refresh", color = AccentGreen, fontSize = 10.sp)
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        if (isRefreshingLiveData && liveEvents.isEmpty()) {
+            AiAnalysisSkeletonList()
+        } else if (liveEvents.isEmpty()) {
+            EmptyStateCard(
+                "No live fixtures loaded",
+                "Add your sports provider credentials in Settings, then refresh to load actual fixtures and racecards."
+            )
+        } else {
+            val displayedEvents = liveEvents.filter { selectedSport == Sport.ALL || it.sport == selectedSport }
+            if (displayedEvents.isEmpty()) {
+                EmptyStateCard("No events for this sport", "Try All sports or refresh the configured feeds.")
+            } else {
+                displayedEvents.take(12).forEach { event ->
+                    LiveSportsEventCard(
+                        event = event,
+                        enabled = !isGeneratingAi,
+                        onAnalyze = { onAnalyseLiveEvent(event) }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
+        }
+        if (liveDataStatus.isNotBlank()) {
+            Text(
+                liveDataStatus,
+                color = if (liveDataIsError) ErrorRed else MutedText,
+                fontSize = 9.sp,
+                lineHeight = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = onAnalyze,
@@ -840,10 +983,12 @@ private fun PredictionDetailsScreen(
             ExpandableInfoCard(
                 "Data provenance",
                 listOf(
-                    "Source submitted by user: ${prediction.dataSource}",
-                    if (prediction.sourceReference.isBlank()) "No source URL was supplied."
-                    else "Source reference: ${prediction.sourceReference}",
-                    "The app checks input format but does not independently verify the source."
+                    "Primary sports-data provider: ${prediction.dataSource}",
+                    if (prediction.sourceReference.isBlank()) "No primary source URL was supplied."
+                    else "Primary source reference: ${prediction.sourceReference}",
+                    if (prediction.webSourceReferences.isEmpty()) "No Tavily search-result URLs were attached."
+                    else "Web research URLs: " + prediction.webSourceReferences.joinToString(" | "),
+                    "The app checks input format but does not independently verify the source or the facts in scraped pages."
                 )
             )
         }
@@ -1138,6 +1283,9 @@ private fun SettingsScreen() {
         Spacer(Modifier.height(18.dp))
         SettingsGroupTitle("OPENAI-COMPATIBLE AI PROVIDER")
         ProviderSettingsCard()
+        Spacer(Modifier.height(18.dp))
+        SettingsGroupTitle("LIVE SPORTS DATA & WEB RESEARCH")
+        SportsDataProviderSettingsCard()
         Spacer(Modifier.height(18.dp))
         SettingsGroupTitle("PREDICTION PREFERENCES")
         Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp),
