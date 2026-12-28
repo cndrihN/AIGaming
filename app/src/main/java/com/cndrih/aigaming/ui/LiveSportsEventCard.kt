@@ -163,7 +163,7 @@ fun LiveSportsEventCard(
                 else -> {
                     Text("AI PREDICTION · GENERATING IN BACKGROUND", color = LiveGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     LiveShimmerLine(Modifier.fillMaxWidth(0.72f).height(12.dp).padding(top = 4.dp))
-                    LiveShimmerLine(Modifier.fillMaxWidth().height(5.dp).padding(top = 8.dp), RoundedCornerShape(CircleShape))
+                    LiveShimmerLine(Modifier.fillMaxWidth().height(5.dp).padding(top = 8.dp), RoundedCornerShape(50.dp))
                     Text("Prediction details will appear here when the model finishes.", color = LiveMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             }
