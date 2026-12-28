@@ -103,14 +103,14 @@ fun PredictionCardSkeleton() {
                     ShimmerBlock(Modifier.fillMaxWidth(0.48f).height(10.dp))
                     ShimmerBlock(Modifier.fillMaxWidth(0.34f).height(9.dp))
                 }
-                ShimmerBlock(Modifier.size(50.dp), RoundedCornerShape(CircleShape))
+                ShimmerBlock(Modifier.size(50.dp), CircleShape)
             }
             Spacer(Modifier.height(13.dp))
             ShimmerBlock(Modifier.fillMaxWidth(0.56f).height(10.dp))
             Spacer(Modifier.height(8.dp))
             ShimmerBlock(Modifier.fillMaxWidth(0.82f).height(14.dp))
             Spacer(Modifier.height(13.dp))
-            ShimmerBlock(Modifier.fillMaxWidth().height(6.dp), RoundedCornerShape(CircleShape))
+            ShimmerBlock(Modifier.fillMaxWidth().height(6.dp), CircleShape)
             Spacer(Modifier.height(11.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ShimmerBlock(Modifier.weight(1f).height(10.dp))
@@ -133,7 +133,7 @@ fun ProviderModelsSkeleton() {
             ShimmerBlock(Modifier.fillMaxWidth(0.5f).height(11.dp))
             repeat(3) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ShimmerBlock(Modifier.size(16.dp), RoundedCornerShape(CircleShape))
+                    ShimmerBlock(Modifier.size(16.dp), CircleShape)
                     Spacer(Modifier.width(9.dp))
                     ShimmerBlock(Modifier.fillMaxWidth(if (it == 1) 0.6f else 0.78f).height(11.dp))
                 }
