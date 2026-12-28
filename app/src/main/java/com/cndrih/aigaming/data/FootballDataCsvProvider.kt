@@ -32,9 +32,9 @@ object FootballDataCsvProvider {
         if (home.isEmpty() && away.isEmpty()) return null
         return buildString {
             appendLine("Football-Data.co.uk historical results (direct CSV; not live odds):")
-            appendLine("Competition: \${event.competition} · division $division")
+            appendLine("Competition: ${event.competition} · division $division")
             appendLine("Only completed matches before $fixtureDate are included.")
-            appendLine("Source: https://www.football-data.co.uk/mmz4281/\${seasons.first()}/$division.csv")
+            appendLine("Source: https://www.football-data.co.uk/mmz4281/${seasons.first()}/$division.csv")
             if (home.isNotEmpty()) appendLine(formatForm(event.participants[0], home))
             if (away.isNotEmpty()) appendLine(formatForm(event.participants[1], away))
         }.trim()
@@ -68,7 +68,7 @@ object FootballDataCsvProvider {
             ((startYear + 1) % 100).toString().padStart(2, '0')
 
     private fun loadSeason(season: String, division: String): List<Map<String, String>> {
-        val key = "\${season}_$division"
+        val key = "${season}_$division"
         val now = System.currentTimeMillis()
         cache[key]?.takeIf { now - it.fetchedAt < CACHE_TTL_MS }?.let { return it.rows }
         val url = URL("https://www.football-data.co.uk/mmz4281/$season/$division.csv")
@@ -203,8 +203,8 @@ object FootballDataCsvProvider {
         val draws = matches.count { it.result == "D" }
         val losses = matches.count { it.result == "L" }
         val detail = matches.joinToString("; ") {
-            "\${it.date}: \${it.home} \${it.homeGoals}-\${it.awayGoals} \${it.away} (\${it.result})"
+            "${it.date}: ${it.home} ${it.homeGoals}-${it.awayGoals} ${it.away} (${it.result})"
         }
-        return "$team previous \${matches.size} matches: $detail. Form: \${wins}W-\${draws}D-\${losses}L."
+        return "$team previous ${matches.size} matches: $detail. Form: ${wins}W-${draws}D-${losses}L."
     }
 }
