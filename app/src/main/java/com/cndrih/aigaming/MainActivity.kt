@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
@@ -587,7 +588,7 @@ private fun HomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberScrollState()).statusBarsPadding()
             .padding(horizontal = 18.dp)
     ) {
         AppTopBar(onNotifications = onNotifications)
@@ -876,7 +877,7 @@ private fun PredictionDetailsScreen(
     onChooseMarket: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 18.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
@@ -1049,7 +1050,7 @@ private fun ExpandableInfoCard(title: String, items: List<String>, initiallyExpa
 @Composable
 private fun StatsScreen() {
     val summary = remember { summarizePredictions(emptyList()) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 18.dp)) {
         ScreenHeading("Stats & Analytics", "Track verified prediction outcomes")
         Spacer(Modifier.height(14.dp))
         PreviewNotice()
@@ -1143,7 +1144,7 @@ private fun StrategiesScreen() {
     var selectedSportName by rememberSaveable { mutableStateOf(Sport.ALL.name) }
     val selectedSport = Sport.entries.firstOrNull { it.name == selectedSportName } ?: Sport.ALL
     val strategies = StrategyLibrary.all.filter { selectedSport == Sport.ALL || selectedSport in it.sports }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 18.dp)) {
         ScreenHeading("Betting Strategies", "Learn markets, odds and risk management")
         Spacer(Modifier.height(14.dp))
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEDF7F0)), shape = RoundedCornerShape(19.dp),
@@ -1245,7 +1246,7 @@ private fun SettingsScreen() {
         prefs.edit().putBoolean(key, value).apply()
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 18.dp)) {
         ScreenHeading("Settings", "Personalise your sports analysis")
         Spacer(Modifier.height(18.dp))
         SettingsGroupTitle("APP PREFERENCES")
@@ -1552,7 +1553,7 @@ private fun ProviderSettingsCard() {
             containerColor = CardRaised,
             title = { Text("Choose provider model", color = MainText, fontWeight = FontWeight.Bold) },
             text = {
-                Column(Modifier.height(320.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.height(320.dp).verticalScroll(rememberScrollState()).statusBarsPadding()) {
                     models.forEach { model ->
                         Row(
                             Modifier.fillMaxWidth().clickable {
