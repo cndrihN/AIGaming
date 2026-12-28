@@ -485,7 +485,7 @@ private fun FeaturedPredictionCard(prediction: SportsPrediction, onClick: () -> 
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = CardRaised),
         border = BorderStroke(1.dp, DividerDark),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Box(Modifier.fillMaxSize().padding(15.dp)) {
             Column(Modifier.align(Alignment.TopStart)) {
@@ -522,7 +522,7 @@ private fun PredictionCard(prediction: SportsPrediction, onClick: () -> Unit) {
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = CardDark),
         border = BorderStroke(1.dp, DividerDark),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -629,7 +629,9 @@ private fun PredictionDetailsScreen(
             colors = CardDefaults.cardColors(containerColor = CardRaised),
             shape = RoundedCornerShape(22.dp),
             border = BorderStroke(1.dp, DividerDark)
-        ) {
+        ,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
+    ) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SportGlyph(prediction.sport, size = 30.dp)
@@ -666,7 +668,9 @@ private fun PredictionDetailsScreen(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF142319)),
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, AccentGreen.copy(alpha = 0.35f))
-        ) {
+        ,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
+    ) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Icon(Icons.Outlined.EmojiEvents, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(23.dp))
@@ -715,6 +719,8 @@ private fun ExpandableInfoCard(title: String, items: List<String>, initiallyExpa
         colors = CardDefaults.cardColors(containerColor = CardDark),
         shape = RoundedCornerShape(17.dp),
         border = BorderStroke(1.dp, DividerDark)
+    ,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column {
             Row(
@@ -778,7 +784,9 @@ private fun StatsScreen() {
                 colors = CardDefaults.cardColors(containerColor = CardDark),
                 shape = RoundedCornerShape(15.dp),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-            ) {
+            ,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
+    ) {
                 Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                     SportGlyph(sport, size = 23.dp)
                     Spacer(Modifier.width(10.dp))
@@ -800,6 +808,8 @@ private fun StatTile(title: String, value: String, subtitle: String, modifier: M
         colors = CardDefaults.cardColors(containerColor = CardDark),
         shape = RoundedCornerShape(17.dp),
         border = BorderStroke(1.dp, DividerDark)
+    ,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column(Modifier.padding(12.dp)) {
             Text(title, color = MutedText, fontSize = 10.sp)
@@ -823,6 +833,8 @@ private fun EmptyChartCard(title: String, message: String) {
         shape = RoundedCornerShape(19.dp),
         border = BorderStroke(1.dp, DividerDark),
         modifier = Modifier.fillMaxWidth()
+    ,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             androidx.compose.material3.Icon(Icons.Outlined.BarChart, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(30.dp))
@@ -841,7 +853,9 @@ private fun StrategiesScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         ScreenHeading("Betting Strategies", "Learn markets, odds and risk management")
         Spacer(Modifier.height(14.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF18251A)), shape = RoundedCornerShape(19.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF18251A)), shape = RoundedCornerShape(19.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
+    ) {
             Column(Modifier.padding(15.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Icon(Icons.Outlined.EmojiEvents, contentDescription = null, tint = WarningYellow, modifier = Modifier.size(25.dp))
@@ -887,6 +901,8 @@ private fun StrategyCard(strategy: BettingStrategy) {
         colors = CardDefaults.cardColors(containerColor = CardDark),
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, DividerDark)
+    ,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column {
             Row(
@@ -942,7 +958,9 @@ private fun SettingsScreen() {
         ScreenHeading("Settings", "Personalise your sports analysis")
         Spacer(Modifier.height(18.dp))
         SettingsGroupTitle("APP PREFERENCES")
-        Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
+    ) {
             SettingSwitchRow("Enable AI insights", "Show available analysis summaries", aiInsights) {
                 aiInsights = it
                 saveBoolean("ai_insights", it)
@@ -971,7 +989,9 @@ private fun SettingsScreen() {
         ProviderSettingsCard()
         Spacer(Modifier.height(18.dp))
         SettingsGroupTitle("PREDICTION PREFERENCES")
-        Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
+    ) {
             SettingSwitchRow("Detailed AI analysis", "Show expanded reasoning sections", detailedAnalysis) {
                 detailedAnalysis = it
                 saveBoolean("detailed_analysis", it)
@@ -1000,7 +1020,9 @@ private fun SettingsScreen() {
         }
         Spacer(Modifier.height(18.dp))
         SettingsGroupTitle("DEFAULT SPORT")
-        Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
+    ) {
             Column(Modifier.padding(13.dp)) {
                 Sport.entries.forEach { sport ->
                     Row(
@@ -1023,7 +1045,9 @@ private fun SettingsScreen() {
         }
         Spacer(Modifier.height(18.dp))
         SettingsGroupTitle("ABOUT & SUPPORT")
-        Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
+    ) {
             AboutRow("App version", "1.0.0")
             Divider(color = DividerDark)
             AboutRow("Privacy policy", "Add your published policy URL")
@@ -1071,7 +1095,7 @@ private fun ProviderSettingsCard() {
         colors = CardDefaults.cardColors(containerColor = CardDark),
         shape = RoundedCornerShape(19.dp),
         border = BorderStroke(1.dp, DividerDark),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1402,7 +1426,9 @@ private fun SettingsGroupTitle(text: String) {
 
 @Composable
 private fun EmptyStateCard(title: String, message: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+    Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
+    ) {
         Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             androidx.compose.material3.Icon(Icons.Outlined.Search, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(30.dp))
             Text(title, color = MainText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
