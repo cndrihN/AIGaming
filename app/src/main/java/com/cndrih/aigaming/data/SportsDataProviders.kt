@@ -107,10 +107,12 @@ object SportsProviderSecretStore {
 
 object SportsDataConfigStore {
     private const val PREFS = "ai_sports_data_settings"
+    const val DEFAULT_ALLOWED_DOMAINS_TEXT = "soccerway.com, flashscore.com, fbref.com, rugbyleagueproject.org, gbgb.org.uk, thedogs.com.au, grv.org.au, racingpost.com, ultimaterugby.com"
 
     fun load(context: Context): SportsDataConfig {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val domains = prefs.getString("scrape_domains", "").orEmpty()
+        val domains = prefs.getString("scrape_domains", null).orEmpty()
+            .ifBlank { DEFAULT_ALLOWED_DOMAINS_TEXT }
             .split(',', ';', '\n')
             .map { it.trim().lowercase(Locale.ROOT).removePrefix("https://").removePrefix("http://").trimEnd('/') }
             .filter { it.isNotBlank() && !it.contains('/') && !it.contains(' ') }
@@ -126,7 +128,9 @@ object SportsDataConfigStore {
     }
 
     fun loadAllowedDomainsText(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("scrape_domains", "").orEmpty()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("scrape_domains", null).orEmpty()
+            .ifBlank { DEFAULT_ALLOWED_DOMAINS_TEXT }
 
     fun lastUpdatedAt(context: Context): Long =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("config_updated_at", 0L)
@@ -292,8 +296,15 @@ object SportsDataRepository {
         if (event.dataFacts.isNotBlank()) facts += event.dataFacts
 
         when {
-            event.sport == Sport.FOOTBALL && config.apiSportsKey.isNotBlank() ->
-                fetchFootballFormAndStatistics(event, config.apiSportsKey).forEach(facts::add)
+            event.sport == Sport.FOOTBALL -> {
+                if (config.apiSportsKey.isNotBlank()) {
+                    fetchFootballFormAndStatistics(event, config.apiSportsKey).forEach(facts::add)
+                }
+                runCatching { FootballDataCsvProvider.enrich(event) }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(facts::add)
+            }
             (event.sport == Sport.RUGBY_LEAGUE || event.sport == Sport.RUGBY_UNION) &&
                 config.apiSportsKey.isNotBlank() ->
                 fetchRugbyTeamHistory(event, config.apiSportsKey).forEach(facts::add)
@@ -306,10 +317,21 @@ object SportsDataRepository {
 
         val evidence = if (config.tavilyApiKey.isNotBlank()) {
             runCatching {
+                val sourceHint = when (event.sport) {
+                    Sport.FOOTBALL -> "site:soccerway.com OR site:flashscore.com OR site:fbref.com"
+                    Sport.HOUND_RACING -> "site:gbgb.org.uk OR site:thedogs.com.au OR site:grv.org.au OR site:greyhoundbet.racingpost.com"
+                    Sport.RUGBY_LEAGUE -> "site:rugbyleagueproject.org OR site:flashscore.com"
+                    Sport.RUGBY_UNION -> "site:ultimaterugby.com OR site:flashscore.com"
+                    else -> ""
+                }
+                val query = listOf(
+                    sourceHint, event.sport.label, event.eventName, event.competition,
+                    "recent form results team news racecard statistics", localToday()
+                ).filter { it.isNotBlank() }.joinToString(" ")
                 val webResults = TavilySportsSearch.search(
                     config.tavilyApiKey,
-                    "${event.sport.label} ${event.eventName} ${event.competition} recent form results team news racecard statistics ${localToday()}",
-                    maxResults = 5
+                    query,
+                    maxResults = 8
                 )
                 val scraped = PublicSportsPageScraper.extractAllowedPages(webResults, config.allowedScrapeDomains)
                 webResults.map { result -> result.copy(extractedText = scraped[result.url].orEmpty()) }
@@ -873,6 +895,12 @@ object TavilySportsSearch {
  * redirects to another host, and only reads public HTML pages returned by Tavily.
  */
 object PublicSportsPageScraper {
+    private data class CachedPage(val fetchedAt: Long, val text: String)
+    private const val PAGE_CACHE_TTL_MS = 6 * 60 * 60 * 1000L
+    private val pageCache = java.util.concurrent.ConcurrentHashMap<String, CachedPage>()
+    private val hostLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val lastHostRequestAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     fun extractAllowedPages(
         results: List<WebSportsEvidence>,
         allowedDomains: Set<String>
@@ -890,24 +918,53 @@ object PublicSportsPageScraper {
             if ((hostCounts[host] ?: 0) >= 2) continue
             if (!robotsAllows(host, page.path.ifBlank { "/" })) continue
 
-            val text = runCatching {
-                val fetched = Jsoup.connect(result.url)
-                    .userAgent("AISportsPredictions/1.0")
-                    .timeout(12_000)
-                    .maxBodySize(1_200_000)
-                    .followRedirects(false)
-                    .ignoreHttpErrors(true)
-                    .execute()
-                if (fetched.statusCode() !in 200..299) return@runCatching ""
-                if (!fetched.contentType().orEmpty().contains("text/html", ignoreCase = true)) return@runCatching ""
-                val response = fetched.parse()
-                val title = response.title()
-                val description = response.selectFirst("meta[name=description]")?.attr("content").orEmpty()
-                response.select("script,style,noscript,svg,nav,footer,header,form,iframe").remove()
-                val bodyText = response.select("main,article,[role=main],body").firstOrNull()?.text().orEmpty()
-                val cleaned = bodyText.replace(Regex("\\s+"), " ").trim().take(3200)
-                if (cleaned.isBlank()) "" else "Page title: $title\nDescription: $description\n$cleaned"
-            }.getOrDefault("")
+            val cached = pageCache[result.url]?.takeIf {
+                System.currentTimeMillis() - it.fetchedAt < PAGE_CACHE_TTL_MS
+            }
+            val text = cached?.text ?: synchronized(hostLocks.computeIfAbsent(host) { Any() }) {
+                val cachedAgain = pageCache[result.url]?.takeIf {
+                    System.currentTimeMillis() - it.fetchedAt < PAGE_CACHE_TTL_MS
+                }
+                if (cachedAgain != null) cachedAgain.text else {
+                    val minimumDelayMs = when {
+                        host.contains("fbref.com") -> 10_000L
+                        host.contains("flashscore.com") || host.contains("soccerway.com") ||
+                            host.contains("racingpost.com") || host.contains("gbgb.org.uk") ||
+                            host.contains("thedogs.com.au") || host.contains("grv.org.au") ||
+                            host.contains("ultimaterugby.com") -> 3_000L
+                        else -> 2_000L
+                    }
+                    val waitMs = (lastHostRequestAt[host] ?: 0L) + minimumDelayMs - System.currentTimeMillis()
+                    if (waitMs > 0L) {
+                        try { Thread.sleep(waitMs) } catch (interrupted: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            return@synchronized ""
+                        }
+                    }
+                    val fetchedText = runCatching {
+                        val fetched = Jsoup.connect(result.url)
+                            .userAgent("AISportsPredictions/1.0")
+                            .timeout(12_000)
+                            .maxBodySize(1_200_000)
+                            .followRedirects(false)
+                            .ignoreHttpErrors(true)
+                            .execute()
+                        if (fetched.statusCode() !in 200..299) return@runCatching ""
+                        if (!fetched.contentType().orEmpty().contains("text/html", ignoreCase = true)) return@runCatching ""
+                        val response = fetched.parse()
+                        val title = response.title()
+                        val description = response.selectFirst("meta[name=description]")?.attr("content").orEmpty()
+                        response.select("script,style,noscript,svg,nav,footer,header,form,iframe").remove()
+                        val bodyText = response.select("main,article,[role=main],body").firstOrNull()?.text().orEmpty()
+                        val tableText = response.select("table").take(8).joinToString(" ") { it.text() }
+                        val cleaned = (bodyText + " " + tableText).replace(Regex("\\s+"), " ").trim().take(4200)
+                        if (cleaned.isBlank()) "" else "Page title: " + title + "\nDescription: " + description + "\n" + cleaned
+                    }.getOrDefault("")
+                    lastHostRequestAt[host] = System.currentTimeMillis()
+                    if (fetchedText.isNotBlank()) pageCache[result.url] = CachedPage(System.currentTimeMillis(), fetchedText)
+                    fetchedText
+                }
+            }
             if (text.isNotBlank()) {
                 hostCounts[host] = (hostCounts[host] ?: 0) + 1
                 extracted[result.url] = text

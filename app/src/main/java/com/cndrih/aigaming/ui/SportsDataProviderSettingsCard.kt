@@ -85,7 +85,7 @@ fun SportsDataProviderSettingsCard() {
                 Spacer(Modifier.width(9.dp))
                 Column {
                     Text("Live sports data & web research", color = Foreground, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("Optional API subscriptions and web search", color = Muted, fontSize = 10.sp)
+                    Text("Primary feeds and permitted historical research sources", color = Muted, fontSize = 10.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -100,17 +100,27 @@ fun SportsDataProviderSettingsCard() {
             Text("SPORTSEDGEPRO · GREYHOUND RACING", color = Green, fontWeight = FontWeight.Bold, fontSize = 9.sp)
             SecretField(greyhoundKey, { greyhoundKey = it }, "Greyhound Data API bearer key", fieldColors)
             Spacer(Modifier.height(10.dp))
+            Text("FOOTBALL-DATA.CO.UK · HISTORICAL CSV", color = Green, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+            Text(
+                "Direct CSV downloads add historical football results and recent team form to AI analysis. This is historical context only, not a live fixture or live-odds feed.",
+                color = Muted, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(bottom = 9.dp)
+            )
+            Text("PUBLIC RESEARCH SOURCES", color = Green, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+            Text(
+                "Football: Soccerway, Flashscore and FBref. Greyhound: GBGB, The Dogs, GRV and Greyhound Bet. Rugby League: Rugby League Project. Rugby Union: Ultimate Rugby. Tavily searches for event-specific sources; public HTML is extracted only when robots.txt permits it.",
+                color = Muted, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(bottom = 9.dp)
+            )
             Text("TAVILY · WEB SEARCH", color = Green, fontWeight = FontWeight.Bold, fontSize = 9.sp)
             SecretField(tavilyKey, { tavilyKey = it }, "Tavily Search API key", fieldColors)
             Spacer(Modifier.height(8.dp))
             PlainField(domains, { domains = it }, "Permitted public website domains", fieldColors, singleLine = false)
 
             Text(
-                "Provider plan notes: The Racing API horse search requires Standard and its full horse-results endpoint requires Pro. SportsEdgePro rich greyhound cards require Basic or above. Provider league coverage and quotas depend on your subscription.",
+                "Provider plan notes: The Racing API horse search requires Standard and its full horse-results endpoint requires Pro. SportsEdgePro rich greyhound cards require Basic or above. Provider league coverage and quotas depend on your subscription. Public research sites are secondary evidence, not guaranteed live-feed APIs.",
                 color = Muted, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 9.dp)
             )
             Text(
-                "Jsoup only reads HTTPS search-result pages on domains you explicitly list above and only when robots.txt permits the path. Check each site's terms and obtain permission where required. It never logs in, bypasses paywalls/CAPTCHAs or follows redirects.",
+                "HTML extraction requires HTTPS and a robots.txt-allowed public page. Requests are paced per host and cached for six hours; FBref is limited to one request per host every ten seconds. JavaScript-only pages, WAF challenges, 403/429 responses and inaccessible robots policies are skipped. No logins, paywall bypasses or bot-protection bypasses are attempted.",
                 color = Muted, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 7.dp)
             )
             Text(
@@ -122,7 +132,7 @@ fun SportsDataProviderSettingsCard() {
                 color = Muted, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 7.dp)
             )
             Text(
-                "Configured: API-Sports ${if (savedStatus.apiSportsKey.isNotBlank()) "✓" else "—"} · Horse racing ${if (savedStatus.racingUsername.isNotBlank() && savedStatus.racingPassword.isNotBlank()) "✓" else "—"} · Greyhound ${if (savedStatus.greyhoundApiKey.isNotBlank()) "✓" else "—"} · Web search ${if (savedStatus.tavilyApiKey.isNotBlank()) "✓" else "—"}",
+                "Configured: API-Sports ${if (savedStatus.apiSportsKey.isNotBlank()) "✓" else "—"} · Horse racing ${if (savedStatus.racingUsername.isNotBlank() && savedStatus.racingPassword.isNotBlank()) "✓" else "—"} · Greyhound API ${if (savedStatus.greyhoundApiKey.isNotBlank()) "✓" else "—"} · Tavily ${if (savedStatus.tavilyApiKey.isNotBlank()) "✓" else "—"} · Football-Data historical CSV is available for supported leagues.",
                 color = Muted, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 7.dp)
             )
             Text(

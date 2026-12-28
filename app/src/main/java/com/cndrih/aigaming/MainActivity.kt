@@ -1,7 +1,6 @@
 package com.cndrih.aigaming
 
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -40,7 +39,6 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.TrendingUp
@@ -49,7 +47,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -90,9 +87,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.cndrih.aigaming.domain.BettingStrategy
 import com.cndrih.aigaming.domain.MainTab
-import com.cndrih.aigaming.domain.PreviewPredictions
 import com.cndrih.aigaming.domain.Sport
-import com.cndrih.aigaming.domain.SportsPrediction
 import com.cndrih.aigaming.domain.StrategyLibrary
 import com.cndrih.aigaming.domain.summarizePredictions
 import android.os.Handler
@@ -102,7 +97,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.cndrih.aigaming.data.OpenAiCompatibleProviderClient
 import com.cndrih.aigaming.data.SecureProviderKeyStore
-import com.cndrih.aigaming.data.GeneratedPredictionStore
 import com.cndrih.aigaming.data.SportsDataConfigStore
 import com.cndrih.aigaming.data.SportsDataRepository
 import com.cndrih.aigaming.data.SportsEventsDatabase
@@ -196,39 +190,22 @@ private fun SportsApp() {
     var activeTabName by rememberSaveable { mutableStateOf(MainTab.HOME.name) }
     var selectedSportName by rememberSaveable { mutableStateOf(Sport.ALL.name) }
     var sortMode by rememberSaveable { mutableStateOf("Soonest") }
-    var selectedPredictionId by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingPredictionId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedLiveEventId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showDisclaimer by rememberSaveable { mutableStateOf(false) }
     var showNotifications by rememberSaveable { mutableStateOf(false) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
-    var showMarketSheet by rememberSaveable { mutableStateOf(false) }
     var isLoadingLiveEvents by rememberSaveable { mutableStateOf(true) }
     var isRefreshingLiveData by rememberSaveable { mutableStateOf(false) }
     var liveDataStatus by rememberSaveable { mutableStateOf("Loading saved event data…") }
     var liveDataIsError by rememberSaveable { mutableStateOf(false) }
-    var selectedMarket by rememberSaveable { mutableStateOf("Match Winner") }
-    var generatedPredictions by remember(context) {
-        mutableStateOf(GeneratedPredictionStore.load(context))
-    }
     val stateHolder = rememberSaveableStateHolder()
     val scheduledPredictionIds = remember { ConcurrentHashMap.newKeySet<String>() }
 
     val selectedSport = Sport.entries.firstOrNull { it.name == selectedSportName } ?: Sport.ALL
     val activeTab = MainTab.entries.firstOrNull { it.name == activeTabName } ?: MainTab.HOME
-    val allPredictions = remember(generatedPredictions) {
-        generatedPredictions + PreviewPredictions.all
-    }
-    val selectedPrediction = allPredictions.firstOrNull { it.id == selectedPredictionId }
-    val pendingPrediction = allPredictions.firstOrNull { it.id == pendingPredictionId }
     val selectedLiveEvent = liveEvents.firstOrNull { it.eventId == selectedLiveEventId }
-    val filteredPredictions = remember(selectedSportName, sortMode, generatedPredictions) {
-        val filtered = if (selectedSport == Sport.ALL) allPredictions
-        else allPredictions.filter { it.sport == selectedSport }
-        when (sortMode) {
-            "Highest preview confidence" -> filtered.sortedByDescending { it.confidence }
-            else -> filtered
-        }
+    val sortedLiveEvents = remember(liveEvents, sortMode) {
+        if (sortMode == "Latest") liveEvents.sortedByDescending { it.eventTime }
+        else liveEvents.sortedBy { it.eventTime }
     }
 
     LaunchedEffect(dataStore) {
@@ -315,15 +292,11 @@ private fun SportsApp() {
     }
 
     BackHandler(
-        enabled = selectedPredictionId != null || selectedLiveEventId != null ||
-            showDisclaimer || showNotifications || showFilterSheet || showMarketSheet
+        enabled = selectedLiveEventId != null || showNotifications || showFilterSheet
     ) {
         when {
-            showMarketSheet -> showMarketSheet = false
             showFilterSheet -> showFilterSheet = false
             showNotifications -> showNotifications = false
-            showDisclaimer -> showDisclaimer = false
-            selectedPredictionId != null -> selectedPredictionId = null
             selectedLiveEventId != null -> selectedLiveEventId = null
         }
     }
@@ -332,7 +305,7 @@ private fun SportsApp() {
         containerColor = AppBlack,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (selectedPrediction == null && selectedLiveEvent == null) {
+            if (selectedLiveEvent == null) {
                 NavigationBar(
                     containerColor = BottomBarDark,
                     contentColor = MainText,
@@ -402,15 +375,6 @@ private fun SportsApp() {
                 .background(AppBlack)
         ) {
             when {
-                selectedPrediction != null -> {
-                    PredictionDetailsScreen(
-                        prediction = selectedPrediction,
-                        selectedMarket = selectedMarket,
-                        onBack = { selectedPredictionId = null },
-                        onShare = { sharePrediction(context, selectedPrediction) },
-                        onChooseMarket = { showMarketSheet = true }
-                    )
-                }
                 selectedLiveEvent != null -> {
                     LiveSportsEventDetailsScreen(
                         entity = selectedLiveEvent,
@@ -421,21 +385,16 @@ private fun SportsApp() {
                     stateHolder.SaveableStateProvider(activeTab.name) {
                         when (activeTab) {
                             MainTab.HOME -> HomeScreen(
-                                predictions = filteredPredictions,
                                 selectedSport = selectedSport,
                                 onSportSelected = { selectedSportName = it.name },
                                 onFilter = { showFilterSheet = true },
                                 onNotifications = { showNotifications = true },
-                                liveEvents = liveEvents,
+                                liveEvents = sortedLiveEvents,
                                 isLoadingLiveEvents = isLoadingLiveEvents,
                                 isRefreshingLiveData = isRefreshingLiveData,
                                 liveDataStatus = liveDataStatus,
                                 liveDataIsError = liveDataIsError,
-                                onOpenLiveEvent = { selectedLiveEventId = it },
-                                onPredictionSelected = {
-                                    pendingPredictionId = it.id
-                                    showDisclaimer = true
-                                }
+                                onOpenLiveEvent = { selectedLiveEventId = it }
                             )
                             MainTab.STATS -> StatsScreen()
                             MainTab.STRATEGIES -> StrategiesScreen()
@@ -445,40 +404,6 @@ private fun SportsApp() {
                 }
             }
         }
-    }
-
-    if (showDisclaimer) {
-        AlertDialog(
-            onDismissRequest = { showDisclaimer = false; pendingPredictionId = null },
-            containerColor = CardRaised,
-            title = { Text("Prediction disclaimer", color = MainText, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    if (pendingPrediction?.isAiGenerated == true) {
-                        "This is an AI-generated estimate. The model's confidence is uncalibrated and no outcome is guaranteed."
-                    } else {
-                        "This is fictional preview content, not a live event or verified prediction. It is not betting advice and must not be treated as a real selection."
-                    },
-                    color = MutedText
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        selectedPredictionId = pendingPredictionId
-                        selectedMarket = pendingPrediction?.recommendedMarket ?: "Match Winner"
-                        pendingPredictionId = null
-                        showDisclaimer = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = OnAccent)
-                ) { Text("Continue", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDisclaimer = false; pendingPredictionId = null }) {
-                    Text("Cancel", color = MutedText)
-                }
-            }
-        )
     }
 
     if (showNotifications) {
@@ -511,39 +436,8 @@ private fun SportsApp() {
         }
     }
 
-    if (showMarketSheet && selectedPrediction != null) {
-        ModalBottomSheet(
-            onDismissRequest = { showMarketSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = CardDark,
-            dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(color = MutedText) }
-        ) {
-            MarketPickerSheet(
-                prediction = selectedPrediction,
-                selectedMarket = selectedMarket,
-                onMarketSelected = { selectedMarket = it },
-                onApply = { showMarketSheet = false }
-            )
-        }
-    }
-}
 
-private fun sharePrediction(context: Context, prediction: SportsPrediction) {
-    val text = if (prediction.isAiGenerated) {
-        "AI Sports Predictions analysis: ${prediction.eventName} — ${prediction.selection}. " +
-            "Provider: ${prediction.providerName}. Model: ${prediction.modelName}. " +
-            "Source supplied: ${prediction.dataSource}. AI estimate is uncalibrated; outcomes are uncertain."
-    } else {
-        "AI Sports Predictions sample preview: ${prediction.eventName} — ${prediction.selection}. " +
-            "Illustrative only; not a live prediction."
-    }
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    context.startActivity(Intent.createChooser(intent, if (prediction.isAiGenerated) "Share AI analysis" else "Share preview"))
 }
-
 
 @Composable
 private fun AppFilterChip(
@@ -572,7 +466,6 @@ private fun AppFilterChip(
 
 @Composable
 private fun HomeScreen(
-    predictions: List<SportsPrediction>,
     selectedSport: Sport,
     onSportSelected: (Sport) -> Unit,
     onFilter: () -> Unit,
@@ -582,101 +475,58 @@ private fun HomeScreen(
     isRefreshingLiveData: Boolean,
     liveDataStatus: String,
     liveDataIsError: Boolean,
-    onOpenLiveEvent: (String) -> Unit,
-    onPredictionSelected: (SportsPrediction) -> Unit
+    onOpenLiveEvent: (String) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()).statusBarsPadding()
-            .padding(horizontal = 18.dp)
-    ) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 18.dp)) {
         AppTopBar(onNotifications = onNotifications)
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Today's overview", color = MainText, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("Explore the five supported sports", color = MutedText, fontSize = 13.sp)
+                Text("Sports overview", color = MainText, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("Fixtures and racecards from connected data sources", color = MutedText, fontSize = 12.sp)
             }
             androidx.compose.material3.IconButton(onClick = onFilter) {
-                androidx.compose.material3.Icon(Icons.Outlined.Tune, contentDescription = "Filter predictions", tint = AccentGreen)
+                androidx.compose.material3.Icon(Icons.Outlined.Tune, contentDescription = "Filter events", tint = AccentGreen)
             }
         }
-        Spacer(Modifier.height(14.dp))
-        PreviewNotice()
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Live fixtures & racecards", color = MainText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("Automatically synced · predictions generated in background", color = MutedText, fontSize = 10.sp)
+                Text("Provider data · automatic AI analysis", color = MutedText, fontSize = 10.sp)
             }
             Surface(shape = CircleShape, color = AccentGreen.copy(alpha = 0.13f)) {
-                Text(
-                    if (isRefreshingLiveData) "SYNCING" else "AUTO SYNC",
-                    color = AccentGreen, fontSize = 8.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
-                )
+                Text(if (isRefreshingLiveData) "SYNCING" else "LIVE DATA", color = AccentGreen, fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
             }
         }
         Spacer(Modifier.height(9.dp))
         if (isLoadingLiveEvents && liveEvents.isEmpty()) {
             AiAnalysisSkeletonList()
         } else if (liveEvents.isEmpty()) {
-            EmptyStateCard(
-                "No live fixtures loaded",
-                "Add one or more sports-data provider credentials in Settings. Saved events will be shown here when available."
-            )
+            EmptyStateCard("No provider events available",
+                "Connect an authorised live fixtures or racecard provider in Settings. Only actual events returned by configured data sources are displayed.")
         } else {
-            val displayedEvents = liveEvents.filter {
-                selectedSport == Sport.ALL || it.sportName == selectedSport.name
-            }
+            val displayedEvents = liveEvents.filter { selectedSport == Sport.ALL || it.sportName == selectedSport.name }
             if (displayedEvents.isEmpty()) {
-                EmptyStateCard("No events for this sport", "Try All sports or wait for the next automatic provider sync.")
-            } else {
-                displayedEvents.take(50).forEach { event ->
-                    LiveSportsEventCard(
-                        entity = event,
-                        onOpen = { onOpenLiveEvent(event.eventId) }
-                    )
-                    Spacer(Modifier.height(10.dp))
-                }
+                EmptyStateCard("No events for this sport", "Choose another sport or wait for the next provider refresh.")
+            } else displayedEvents.take(50).forEach { event ->
+                LiveSportsEventCard(entity = event, onOpen = { onOpenLiveEvent(event.eventId) })
+                Spacer(Modifier.height(10.dp))
             }
         }
         if (liveDataStatus.isNotBlank()) {
-            Text(
-                liveDataStatus,
-                color = if (liveDataIsError) ErrorRed else MutedText,
-                fontSize = 9.sp,
-                lineHeight = 13.sp,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
-            )
+            Text(liveDataStatus, color = if (liveDataIsError) ErrorRed else MutedText, fontSize = 9.sp, lineHeight = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp))
         }
-        Spacer(Modifier.height(20.dp))
-        SectionHeading("Featured sports", "Swipe to explore")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(predictions.take(8)) { prediction ->
-                FeaturedPredictionCard(prediction = prediction, onClick = { onPredictionSelected(prediction) })
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        SectionHeading("Select sport", "5 categories")
+        Spacer(Modifier.height(16.dp))
+        SectionHeading("Filter by sport", "Connected provider events")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Sport.entries) { sport ->
-                AppFilterChip(
-                    selected = selectedSport == sport,
-                    onClick = { onSportSelected(sport) },
+                AppFilterChip(selected = selectedSport == sport, onClick = { onSportSelected(sport) },
                     label = { Text(if (sport == Sport.ALL) "All" else sport.label) },
-                    leadingIcon = { SportGlyph(sport, size = 15.dp) }
-                )
+                    leadingIcon = { SportGlyph(sport, size = 15.dp) })
             }
-        }
-        Spacer(Modifier.height(20.dp))
-        val previewPredictions = predictions.filterNot { it.isAiGenerated }
-        Spacer(Modifier.height(8.dp))
-        SectionHeading("Sample preview cards", "Fictional demo data")
-        previewPredictions.forEach { prediction ->
-            PredictionCard(prediction = prediction, onClick = { onPredictionSelected(prediction) })
-            Spacer(Modifier.height(12.dp))
         }
         Spacer(Modifier.height(18.dp))
         ResponsibleFooter()
@@ -713,115 +563,6 @@ private fun AppTopBar(onNotifications: () -> Unit) {
 }
 
 @Composable
-private fun PreviewNotice() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .background(Color(0xFFEDF8F0))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        androidx.compose.material3.Icon(Icons.Outlined.Info, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(19.dp))
-        Spacer(Modifier.width(9.dp))
-        Text(
-            "Preview mode · Sample events and confidence values are illustrative, not live predictions.",
-            color = Color(0xFF285238),
-            fontSize = 11.sp,
-            lineHeight = 15.sp
-        )
-    }
-}
-
-@Composable
-private fun FeaturedPredictionCard(prediction: SportsPrediction, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .width(285.dp)
-            .height(164.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = CardRaised),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
-    ) {
-        Box(Modifier.fillMaxSize().padding(15.dp)) {
-            Column(Modifier.align(Alignment.TopStart)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SportGlyph(prediction.sport, size = 24.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(prediction.sport.label.uppercase(), color = AccentGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
-                }
-                Spacer(Modifier.height(11.dp))
-                Text(prediction.eventName, color = MainText, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(prediction.competition, color = MutedText, fontSize = 12.sp, maxLines = 1)
-            }
-            Row(
-                modifier = Modifier.align(Alignment.BottomStart),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(if (prediction.isAiGenerated) "View analysis" else "View preview", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(5.dp))
-                Text("→", color = AccentGreen, fontWeight = FontWeight.Bold)
-            }
-            ConfidenceRing(
-                value = prediction.confidence,
-                modifier = Modifier.align(Alignment.BottomEnd),
-                size = 56.dp
-            )
-        }
-    }
-}
-
-@Composable
-private fun PredictionCard(prediction: SportsPrediction, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = CardDark),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(CardRaised),
-                    contentAlignment = Alignment.Center
-                ) { SportGlyph(prediction.sport, size = 27.dp) }
-                Spacer(Modifier.width(11.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(prediction.eventName, color = MainText, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(prediction.competition, color = MutedText, fontSize = 11.sp, maxLines = 1)
-                    Text(prediction.eventTime, color = MutedText, fontSize = 10.sp)
-                }
-                ConfidenceRing(prediction.confidence, Modifier, 54.dp)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (prediction.isAiGenerated) "AI-GENERATED ANALYSIS" else "ILLUSTRATIVE SAMPLE",
-                        color = AccentGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.65.sp
-                    )
-                    Text(prediction.selection, color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                }
-                if (prediction.isAiGenerated) AiGeneratedPill() else PreviewPill()
-            }
-            Spacer(Modifier.height(9.dp))
-            LinearProgressIndicator(
-                progress = { prediction.confidence / 100f },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                color = AccentGreen,
-                trackColor = DividerDark
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(prediction.strategy, color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("Details  →", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
 private fun SportGlyph(sport: Sport, size: androidx.compose.ui.unit.Dp = 20.dp) {
     val icon = when (sport) {
         Sport.ALL -> Icons.Outlined.Tune
@@ -839,221 +580,11 @@ private fun SportGlyph(sport: Sport, size: androidx.compose.ui.unit.Dp = 20.dp) 
 }
 
 @Composable
-private fun ConfidenceRing(value: Int, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 58.dp) {
-    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            progress = { value.coerceIn(0, 100) / 100f },
-            modifier = Modifier.fillMaxSize(),
-            color = AccentGreen,
-            trackColor = DividerDark,
-            strokeWidth = 5.dp
-        )
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value.toString() + "%", color = MainText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
-private fun PreviewPill() {
-    Surface(shape = CircleShape, color = AccentGreen.copy(alpha = 0.13f)) {
-        Text("SAMPLE", color = AccentGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
-    }
-}
-
-@Composable
-private fun AiGeneratedPill() {
-    Surface(shape = CircleShape, color = AccentGreen.copy(alpha = 0.18f)) {
-        Text("AI RESULT", color = AccentGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
-    }
-}
-
-@Composable
-private fun PredictionDetailsScreen(
-    prediction: SportsPrediction,
-    selectedMarket: String,
-    onBack: () -> Unit,
-    onShare: () -> Unit,
-    onChooseMarket: () -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 18.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            androidx.compose.material3.IconButton(onClick = onBack) {
-                androidx.compose.material3.Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = MainText)
-            }
-            Text("Prediction details", color = MainText, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-            androidx.compose.material3.IconButton(onClick = onShare) {
-                androidx.compose.material3.Icon(Icons.Outlined.Share, contentDescription = "Share preview", tint = MainText)
-            }
-        }
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CardRaised),
-            shape = RoundedCornerShape(22.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
-    ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SportGlyph(prediction.sport, size = 30.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(prediction.competition, color = MutedText, fontSize = 11.sp)
-                            Text(prediction.eventName, color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                    if (prediction.isAiGenerated) AiGeneratedPill() else PreviewPill()
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(prediction.venue + "  ·  " + prediction.eventTime, color = MutedText, fontSize = 11.sp)
-                Divider(color = DividerDark, modifier = Modifier.padding(vertical = 13.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (prediction.isAiGenerated) "AI-GENERATED SELECTION" else "ILLUSTRATIVE SELECTION",
-                            color = AccentGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
-                        )
-                        Text(prediction.selection, color = MainText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Text(prediction.predictedOutcome, color = MutedText, fontSize = 11.sp)
-                    }
-                    ConfidenceRing(prediction.confidence, size = 76.dp)
-                }
-                Spacer(Modifier.height(12.dp))
-                LinearProgressIndicator(
-                    progress = { prediction.confidence / 100f },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                    color = AccentGreen,
-                    trackColor = DividerDark
-                )
-                Text(
-                    if (prediction.isAiGenerated) "AI estimate · not calibrated against verified outcomes"
-                    else "Sample value only · not a real probability",
-                    color = MutedText, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp)
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF7EF)),
-            shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
-    ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Icon(Icons.Outlined.EmojiEvents, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(23.dp))
-                    Spacer(Modifier.width(9.dp))
-                    Text("Predicted Winning Strategy", color = MainText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-                Spacer(Modifier.height(12.dp))
-                Text("Suggested market", color = MutedText, fontSize = 10.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(selectedMarket.ifBlank { prediction.recommendedMarket }, color = AccentGreen, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = onChooseMarket, border = BorderStroke(1.dp, AccentGreen)) {
-                        Text("Choose", color = AccentGreen, fontSize = 11.sp)
-                    }
-                }
-                Text(prediction.strategy, color = MainText, fontSize = 13.sp, lineHeight = 18.sp)
-                Spacer(Modifier.height(11.dp))
-                Text("Why this market is shown", color = AccentGreen, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                Text(prediction.explanation, color = MutedText, fontSize = 11.sp, lineHeight = 16.sp)
-                Spacer(Modifier.height(9.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Risk label", color = MutedText, fontSize = 11.sp)
-                    Spacer(Modifier.width(7.dp))
-                    Text(prediction.risk, color = WarningYellow, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        ExpandableInfoCard("Key insights", prediction.insights, true)
-        ExpandableInfoCard("Recent performance", listOf("Verified historical results have not been connected.", "This preview does not calculate a real form trend." ))
-        ExpandableInfoCard("Head-to-head statistics", listOf("No verified head-to-head dataset is available.", "Connect an authorised sports data source to populate this section."))
-        ExpandableInfoCard(
-            "Event analysis",
-            listOf("Venue: " + prediction.venue, "Scheduled time: " + prediction.eventTime,
-                if (prediction.isAiGenerated) "Submitted data source: " + prediction.dataSource
-                else "This is fictional sample event data.")
-        )
-        ExpandableInfoCard(
-            "AI reasoning summary",
-            listOf(
-                prediction.explanation,
-                if (prediction.isAiGenerated) "Provider: ${prediction.providerName} · Model: ${prediction.modelName}. Model confidence is uncalibrated."
-                else "No AI model generated this sample preview."
-            )
-        )
-        if (prediction.isAiGenerated) {
-            ExpandableInfoCard(
-                "Data provenance",
-                listOf(
-                    "Source submitted by user: ${prediction.dataSource}",
-                    if (prediction.sourceReference.isBlank()) "No source URL was supplied."
-                    else "Source reference: ${prediction.sourceReference}",
-                    "The app checks input format but does not independently verify the source."
-                )
-            )
-        }
-        ExpandableInfoCard("Betting tips", listOf(prediction.alternative, "Compare prices and settlement rules before making any decision."))
-        ExpandableInfoCard(
-            "Conditions that invalidate this analysis",
-            listOf(
-                prediction.invalidation,
-                if (prediction.isAiGenerated) "Treat this output as an uncalibrated AI estimate, not a guaranteed result."
-                else "Do not use this sample card to place a wager."
-            )
-        )
-        Spacer(Modifier.height(12.dp))
-        ResponsibleFooter()
-        Spacer(Modifier.height(20.dp))
-    }
-}
-
-@Composable
-private fun ExpandableInfoCard(title: String, items: List<String>, initiallyExpanded: Boolean = false) {
-    var expanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-        colors = CardDefaults.cardColors(containerColor = CardDark),
-        shape = RoundedCornerShape(17.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
-    ) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(title, color = MainText, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Icon(
-                    if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = if (expanded) "Collapse" else "Expand",
-                    tint = AccentGreen
-                )
-            }
-            if (expanded) {
-                Divider(color = DividerDark)
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    items.forEach { item ->
-                        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.Top) {
-                            Text("•", color = AccentGreen, fontSize = 14.sp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(item, color = MutedText, fontSize = 11.sp, lineHeight = 16.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun StatsScreen() {
     val summary = remember { summarizePredictions(emptyList()) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 18.dp)) {
         ScreenHeading("Stats & Analytics", "Track verified prediction outcomes")
         Spacer(Modifier.height(14.dp))
-        PreviewNotice()
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             AppFilterChip(selected = true, onClick = {}, label = { Text("All sports") })
@@ -1073,7 +604,7 @@ private fun StatsScreen() {
         }
         Spacer(Modifier.height(16.dp))
         SectionHeading("Prediction accuracy", "Historical results only")
-        EmptyChartCard("No verified results yet", "Accuracy and trend charts will populate after prediction outcomes are recorded. Preview confidence is not counted as accuracy.")
+        EmptyChartCard("No verified results yet", "Accuracy and trend charts will populate after prediction outcomes are recorded. Only recorded and settled outcomes are used to calculate accuracy.")
         Spacer(Modifier.height(15.dp))
         SectionHeading("Performance by sport", "Verified outcomes only")
         Sport.entries.filter { it != Sport.ALL }.forEach { sport ->
@@ -1273,7 +804,6 @@ private fun SettingsScreen() {
                     Text("Light mode", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("Always enabled", color = MutedText, fontSize = 10.sp)
                 }
-                PreviewPill()
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -1299,7 +829,7 @@ private fun SettingsScreen() {
             Divider(color = DividerDark)
             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Minimum preview confidence", color = MainText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("Minimum AI confidence", color = MainText, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Text(minimumConfidence.toInt().toString() + "%", color = AccentGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
@@ -1637,7 +1167,7 @@ private fun FilterSheet(
     onApply: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 25.dp)) {
-        Text("Filter predictions", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("Filter events", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
         Text("SPORT", color = MutedText, fontWeight = FontWeight.Bold, fontSize = 10.sp)
         Sport.entries.forEach { sport ->
@@ -1650,7 +1180,7 @@ private fun FilterSheet(
         }
         Spacer(Modifier.height(8.dp))
         Text("SORT BY", color = MutedText, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-        listOf("Soonest", "Highest preview confidence").forEach { option ->
+        listOf("Soonest", "Latest").forEach { option ->
             Row(Modifier.fillMaxWidth().clickable { onSortSelected(option) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(option, color = MainText, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 RadioButton(selected = sortMode == option, onClick = { onSortSelected(option) })
@@ -1661,40 +1191,6 @@ private fun FilterSheet(
             modifier = Modifier.fillMaxWidth().height(49.dp),
             colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = AppBlack)
         ) { Text("Apply filters", fontWeight = FontWeight.Bold) }
-    }
-}
-
-@Composable
-private fun MarketPickerSheet(
-    prediction: SportsPrediction,
-    selectedMarket: String,
-    onMarketSelected: (String) -> Unit,
-    onApply: () -> Unit
-) {
-    val markets = when (prediction.sport) {
-        Sport.HORSE_RACING -> listOf("Win Only", "Win + Place", "Each-Way", "Exacta", "Quinella", "Trifecta")
-        Sport.HOUND_RACING -> listOf("Win Only", "Win + Place", "Exacta", "Quinella", "Trifecta")
-        Sport.RUGBY_LEAGUE, Sport.RUGBY_UNION -> listOf("Match Winner", "Points Handicap", "Total Points")
-        Sport.FOOTBALL -> listOf("Match Winner", "Draw No Bet", "Goals Over/Under", "Both Teams to Score", "Goals Handicap")
-        Sport.ALL -> listOf("Match Winner")
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 25.dp)) {
-        Text("Select bet type", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text("Markets are shown by sport. Check local event rules and availability.", color = MutedText, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-        markets.forEach { market ->
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { onMarketSelected(market) }.padding(vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RadioButton(selected = selectedMarket == market, onClick = { onMarketSelected(market) })
-                Text(market, color = MainText, fontSize = 13.sp)
-            }
-        }
-        Button(
-            onClick = onApply,
-            modifier = Modifier.fillMaxWidth().height(49.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = AppBlack)
-        ) { Text("Apply", fontWeight = FontWeight.Bold) }
     }
 }
 
