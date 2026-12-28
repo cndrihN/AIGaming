@@ -93,6 +93,19 @@ import com.cndrih.aigaming.domain.Sport
 import com.cndrih.aigaming.domain.SportsPrediction
 import com.cndrih.aigaming.domain.StrategyLibrary
 import com.cndrih.aigaming.domain.summarizePredictions
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.cndrih.aigaming.data.OpenAiCompatibleProviderClient
+import com.cndrih.aigaming.data.SecureProviderKeyStore
+import java.util.concurrent.Executors
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Sports
+import androidx.compose.material.icons.outlined.SportsSoccer
 
 private val AppBlack = Color(0xFF000000)
 private val CardDark = Color(0xFF171717)
@@ -105,6 +118,8 @@ private val MutedText = Color(0xFFAAAAAA)
 private val DividerDark = Color(0xFF303030)
 private val WarningYellow = Color(0xFFFFC107)
 private val ErrorRed = Color(0xFFEF5350)
+private val ProviderExecutor = Executors.newSingleThreadExecutor()
+private val MainThreadHandler = Handler(Looper.getMainLooper())
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -384,7 +399,7 @@ private fun HomeScreen(
                     onClick = { onSportSelected(sport) },
                     label = { Text(if (sport == Sport.ALL) "All" else sport.label) },
                     leadingIcon = {
-                        Text(if (sport == Sport.ALL) "✦" else sport.glyph, fontSize = 13.sp)
+                        SportGlyph(sport, size = 15.dp)
                     }
                 )
             }
@@ -468,12 +483,12 @@ private fun FeaturedPredictionCard(prediction: SportsPrediction, onClick: () -> 
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = CardRaised),
         border = BorderStroke(1.dp, DividerDark),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Box(Modifier.fillMaxSize().padding(15.dp)) {
             Column(Modifier.align(Alignment.TopStart)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(prediction.sport.glyph, fontSize = 22.sp)
+                    SportGlyph(prediction.sport, size = 24.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(prediction.sport.label.uppercase(), color = AccentGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
                 }
@@ -505,14 +520,14 @@ private fun PredictionCard(prediction: SportsPrediction, onClick: () -> Unit) {
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = CardDark),
         border = BorderStroke(1.dp, DividerDark),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(CardRaised),
                     contentAlignment = Alignment.Center
-                ) { Text(prediction.sport.glyph, fontSize = 25.sp) }
+                ) { SportGlyph(prediction.sport, size = 27.dp) }
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
                     Text(prediction.eventName, color = MainText, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -543,6 +558,23 @@ private fun PredictionCard(prediction: SportsPrediction, onClick: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun SportGlyph(sport: Sport, size: androidx.compose.ui.unit.Dp = 20.dp) {
+    val icon = when (sport) {
+        Sport.ALL -> Icons.Outlined.Tune
+        Sport.HORSE_RACING -> Icons.Outlined.EmojiEvents
+        Sport.HOUND_RACING -> Icons.Outlined.Pets
+        Sport.RUGBY_LEAGUE, Sport.RUGBY_UNION -> Icons.Outlined.Sports
+        Sport.FOOTBALL -> Icons.Outlined.SportsSoccer
+    }
+    androidx.compose.material3.Icon(
+        imageVector = icon,
+        contentDescription = sport.label,
+        tint = AccentGreen,
+        modifier = Modifier.size(size)
+    )
 }
 
 @Composable
@@ -598,7 +630,7 @@ private fun PredictionDetailsScreen(
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(prediction.sport.glyph, fontSize = 28.sp)
+                    SportGlyph(prediction.sport, size = 30.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(prediction.competition, color = MutedText, fontSize = 11.sp)
@@ -635,7 +667,7 @@ private fun PredictionDetailsScreen(
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("✦", color = AccentGreen, fontSize = 21.sp)
+                    androidx.compose.material3.Icon(Icons.Outlined.EmojiEvents, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(23.dp))
                     Spacer(Modifier.width(9.dp))
                     Text("Predicted Winning Strategy", color = MainText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
@@ -746,7 +778,7 @@ private fun StatsScreen() {
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
             ) {
                 Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(sport.glyph, fontSize = 21.sp)
+                    SportGlyph(sport, size = 23.dp)
                     Spacer(Modifier.width(10.dp))
                     Text(sport.label, color = MainText, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Text("No results", color = MutedText, fontSize = 10.sp)
@@ -810,7 +842,7 @@ private fun StrategiesScreen() {
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF18251A)), shape = RoundedCornerShape(19.dp)) {
             Column(Modifier.padding(15.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🏆", fontSize = 23.sp)
+                    androidx.compose.material3.Icon(Icons.Outlined.EmojiEvents, contentDescription = null, tint = WarningYellow, modifier = Modifier.size(25.dp))
                     Spacer(Modifier.width(9.dp))
                     Column {
                         Text("Strategy of the day", color = AccentGreen, fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -933,6 +965,9 @@ private fun SettingsScreen() {
             }
         }
         Spacer(Modifier.height(18.dp))
+        SettingsGroupTitle("OPENAI-COMPATIBLE AI PROVIDER")
+        ProviderSettingsCard()
+        Spacer(Modifier.height(18.dp))
         SettingsGroupTitle("PREDICTION PREFERENCES")
         Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp)) {
             SettingSwitchRow("Detailed AI analysis", "Show expanded reasoning sections", detailedAnalysis) {
@@ -973,7 +1008,7 @@ private fun SettingsScreen() {
                         }.padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(sport.glyph, fontSize = 17.sp)
+                        SportGlyph(sport, size = 19.dp)
                         Spacer(Modifier.width(10.dp))
                         Text(if (sport == Sport.ALL) "All sports" else sport.label, color = MainText, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         RadioButton(selected = defaultSport == sport.name, onClick = {
@@ -1001,6 +1036,250 @@ private fun SettingsScreen() {
         ResponsibleFooter()
         Spacer(Modifier.height(18.dp))
     }
+}
+
+@Composable
+private fun ProviderSettingsCard() {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("ai_sports_provider", Context.MODE_PRIVATE) }
+    var providerName by rememberSaveable { mutableStateOf(prefs.getString("provider_name", "OpenAI") ?: "OpenAI") }
+    var endpoint by rememberSaveable { mutableStateOf(prefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
+    var apiKey by remember { mutableStateOf(SecureProviderKeyStore.read(context).orEmpty()) }
+    var autoSelect by rememberSaveable { mutableStateOf(prefs.getBoolean("auto_select_model", true)) }
+    var selectedModel by rememberSaveable { mutableStateOf(prefs.getString("selected_model", "") ?: "") }
+    var models by rememberSaveable {
+        mutableStateOf(prefs.getString("available_models", "").orEmpty().lineSequence().filter { it.isNotBlank() }.toList())
+    }
+    var fetching by rememberSaveable { mutableStateOf(false) }
+    var showModelPicker by rememberSaveable { mutableStateOf(false) }
+    var statusMessage by rememberSaveable { mutableStateOf("Fetch available models from your provider's OpenAI-compatible /models endpoint.") }
+    var statusIsError by rememberSaveable { mutableStateOf(false) }
+
+    fun saveProvider() {
+        prefs.edit()
+            .putString("provider_name", providerName.trim())
+            .putString("endpoint", endpoint.trim().trimEnd('/'))
+            .putBoolean("auto_select_model", autoSelect)
+            .putString("selected_model", selectedModel)
+            .apply()
+        if (apiKey.isNotBlank()) SecureProviderKeyStore.save(context, apiKey.trim())
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardDark),
+        shape = RoundedCornerShape(19.dp),
+        border = BorderStroke(1.dp, DividerDark),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Icon(Icons.Outlined.TrendingUp, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(21.dp))
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("AI provider connection", color = MainText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Configure the model that will analyse sports data", color = MutedText, fontSize = 10.sp)
+                }
+            }
+            Spacer(Modifier.height(13.dp))
+            ProviderTextField(providerName, { providerName = it }, "Provider name", "OpenAI, OpenRouter, gateway…")
+            Spacer(Modifier.height(9.dp))
+            ProviderTextField(endpoint, { endpoint = it }, "API base endpoint", "https://api.openai.com/v1")
+            Spacer(Modifier.height(9.dp))
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("API key") },
+                placeholder = { Text("Enter provider API key") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MainText,
+                    unfocusedTextColor = MainText,
+                    focusedBorderColor = AccentGreen,
+                    unfocusedBorderColor = DividerDark,
+                    focusedLabelColor = AccentGreen,
+                    unfocusedLabelColor = MutedText,
+                    cursorColor = AccentGreen
+                )
+            )
+            Text(
+                "Encrypted with Android Keystore on this device. The key is not stored in source code.",
+                color = MutedText, fontSize = 10.sp, lineHeight = 14.sp,
+                modifier = Modifier.padding(top = 5.dp)
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Auto-select model", color = MainText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Use the first model returned by the provider", color = MutedText, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = autoSelect,
+                    onCheckedChange = {
+                        autoSelect = it
+                        if (it && models.isNotEmpty()) {
+                            selectedModel = models.first()
+                            prefs.edit().putString("selected_model", selectedModel).apply()
+                        }
+                        prefs.edit().putBoolean("auto_select_model", it).apply()
+                    }
+                )
+            }
+            if (!autoSelect) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showModelPicker = true },
+                    enabled = models.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, AccentGreen)
+                ) {
+                    Text(
+                        if (selectedModel.isBlank()) "Select a fetched model" else selectedModel,
+                        color = AccentGreen, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Text(
+                    if (selectedModel.isBlank()) "No model selected yet" else "Selected model: $selectedModel",
+                    color = AccentGreen, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            if (models.isNotEmpty()) {
+                Text("${models.size} model(s) fetched from provider", color = MutedText, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Button(
+                    onClick = {
+                        saveProvider()
+                        statusMessage = "Provider settings saved."
+                        statusIsError = false
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = AppBlack)
+                ) { Text("Save provider", fontWeight = FontWeight.Bold, fontSize = 11.sp) }
+
+                OutlinedButton(
+                    onClick = {
+                        val base = endpoint.trim().trimEnd('/')
+                        val key = apiKey.trim()
+                        saveProvider()
+                        if (providerName.isBlank() || base.isBlank() || key.isBlank()) {
+                            statusMessage = "Enter a provider name, endpoint and API key first."
+                            statusIsError = true
+                        } else {
+                            fetching = true
+                            statusMessage = "Fetching available models…"
+                            statusIsError = false
+                            ProviderExecutor.execute {
+                                try {
+                                    val fetched = OpenAiCompatibleProviderClient.fetchModels(base, key)
+                                    MainThreadHandler.post {
+                                        models = fetched
+                                        prefs.edit().putString("available_models", fetched.joinToString("\n")).apply()
+                                        if (autoSelect && fetched.isNotEmpty()) {
+                                            selectedModel = fetched.first()
+                                            prefs.edit().putString("selected_model", selectedModel).apply()
+                                        } else if (selectedModel !in fetched) {
+                                            selectedModel = ""
+                                            prefs.edit().putString("selected_model", "").apply()
+                                        }
+                                        fetching = false
+                                        statusMessage = if (fetched.isEmpty()) "Provider returned no model IDs." else "Fetched ${fetched.size} model(s) successfully."
+                                        statusIsError = false
+                                    }
+                                } catch (error: Exception) {
+                                    MainThreadHandler.post {
+                                        fetching = false
+                                        statusMessage = error.message ?: "Unable to fetch models."
+                                        statusIsError = true
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    enabled = !fetching,
+                    modifier = Modifier.weight(1f),
+                    border = BorderStroke(1.dp, AccentGreen)
+                ) {
+                    if (fetching) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = AccentGreen, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(7.dp))
+                    }
+                    Text(if (fetching) "Fetching…" else "Fetch models", color = AccentGreen, fontSize = 11.sp)
+                }
+            }
+            Text(statusMessage, color = if (statusIsError) ErrorRed else MutedText, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 10.dp))
+            TextButton(
+                onClick = {
+                    SecureProviderKeyStore.clear(context)
+                    apiKey = ""
+                    statusMessage = "Saved API key removed from this device."
+                    statusIsError = false
+                },
+                modifier = Modifier.align(Alignment.End)
+            ) { Text("Clear saved API key", color = MutedText, fontSize = 10.sp) }
+        }
+    }
+
+    if (showModelPicker) {
+        AlertDialog(
+            onDismissRequest = { showModelPicker = false },
+            containerColor = CardRaised,
+            title = { Text("Choose provider model", color = MainText, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.height(320.dp).verticalScroll(rememberScrollState())) {
+                    models.forEach { model ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                selectedModel = model
+                                prefs.edit().putString("selected_model", model).apply()
+                                showModelPicker = false
+                            }.padding(vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = selectedModel == model, onClick = {
+                                selectedModel = model
+                                prefs.edit().putString("selected_model", model).apply()
+                                showModelPicker = false
+                            })
+                            Text(model, color = MainText, fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showModelPicker = false }) { Text("Close", color = AccentGreen) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ProviderTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        placeholder = { Text(placeholder) },
+        singleLine = true,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = MainText,
+            unfocusedTextColor = MainText,
+            focusedBorderColor = AccentGreen,
+            unfocusedBorderColor = DividerDark,
+            focusedLabelColor = AccentGreen,
+            unfocusedLabelColor = MutedText,
+            cursorColor = AccentGreen
+        )
+    )
 }
 
 @Composable
@@ -1039,7 +1318,7 @@ private fun FilterSheet(
         Text("SPORT", color = MutedText, fontWeight = FontWeight.Bold, fontSize = 10.sp)
         Sport.entries.forEach { sport ->
             Row(Modifier.fillMaxWidth().clickable { onSportSelected(sport) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(sport.glyph, fontSize = 18.sp)
+                SportGlyph(sport, size = 20.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(if (sport == Sport.ALL) "All sports" else sport.label, color = MainText, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 RadioButton(selected = selectedSport == sport, onClick = { onSportSelected(sport) })
@@ -1123,7 +1402,7 @@ private fun SettingsGroupTitle(text: String) {
 private fun EmptyStateCard(title: String, message: String) {
     Card(colors = CardDefaults.cardColors(containerColor = CardDark), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("⌕", color = AccentGreen, fontSize = 30.sp)
+            androidx.compose.material3.Icon(Icons.Outlined.Search, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(30.dp))
             Text(title, color = MainText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(message, color = MutedText, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
         }

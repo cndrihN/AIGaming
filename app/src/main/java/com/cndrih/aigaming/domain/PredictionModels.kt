@@ -1,12 +1,12 @@
 package com.cndrih.aigaming.domain
 
-enum class Sport(val label: String, val glyph: String) {
-    ALL("All sports", "✦"),
-    HORSE_RACING("Horse Racing", "🐎"),
-    HOUND_RACING("Hound Racing", "🐕"),
-    RUGBY_LEAGUE("Rugby League", "🏉"),
-    RUGBY_UNION("Rugby Union", "🏉"),
-    FOOTBALL("Football", "⚽")
+enum class Sport(val label: String) {
+    ALL("All sports"),
+    HORSE_RACING("Horse Racing"),
+    HOUND_RACING("Hound Racing"),
+    RUGBY_LEAGUE("Rugby League"),
+    RUGBY_UNION("Rugby Union"),
+    FOOTBALL("Football")
 }
 
 enum class MainTab(val label: String) {
