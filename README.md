@@ -19,6 +19,12 @@ A dark Material Design 3 Android application for five supported sports:
 - Educational betting strategy library and responsible-play messaging.
 - Persistent local app preferences.
 - Outcome-only analytics calculation.
+- OpenAI-compatible AI inference through POST /chat/completions.
+- Event snapshot form for the five supported sports.
+- Strict structured JSON response parsing and sport-specific market validation.
+- Insufficient-data responses are rejected; no AI result is published on errors.
+- Generated AI analysis cards are persisted locally and identify provider, model and data source.
+- Reusable shimmer skeleton cards appear while AI inference and model discovery are loading.
 - AI provider configuration for OpenAI-compatible APIs:
   - Provider display name.
   - HTTPS base endpoint.
@@ -29,7 +35,7 @@ A dark Material Design 3 Android application for five supported sports:
 
 ## AI prediction integration status
 
-The provider configuration and model-discovery foundation is implemented. The next integration stage will send verified sporting-event data to the selected OpenAI-compatible provider/model for analysis, validate the model response, and only then publish a prediction to the UI.
+The provider configuration, model discovery and chat-completions inference pipeline are implemented. Event snapshots are submitted to the configured model, the JSON response is validated (including sport-specific market compatibility), and only successful validated results are stored and displayed. Event data entered into the form is user-supplied and the app does not independently verify source accuracy. A separate live sports feed integration is still required for automatic verified fixture/stat collection.
 
 The prediction UI must not turn sample content into real predictions. Included fixtures are fictional and visibly labelled preview data. No production sports data provider, bookmaker feed, or calibrated prediction engine is configured yet.
 

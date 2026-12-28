@@ -33,7 +33,13 @@ data class SportsPrediction(
     val insights: List<String>,
     val risk: String,
     val alternative: String,
-    val invalidation: String
+    val invalidation: String,
+    val isAiGenerated: Boolean = false,
+    val providerName: String = "",
+    val modelName: String = "",
+    val dataSource: String = "",
+    val sourceReference: String = "",
+    val generatedAt: Long = 0L
 )
 
 data class BettingStrategy(

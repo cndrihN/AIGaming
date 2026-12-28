@@ -100,6 +100,13 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.cndrih.aigaming.data.OpenAiCompatibleProviderClient
 import com.cndrih.aigaming.data.SecureProviderKeyStore
+import com.cndrih.aigaming.data.ProviderConfigStore
+import com.cndrih.aigaming.data.SportsAiPredictionService
+import com.cndrih.aigaming.data.SportsEventData
+import com.cndrih.aigaming.data.GeneratedPredictionStore
+import com.cndrih.aigaming.ui.AnalyzeEventBottomSheet
+import com.cndrih.aigaming.ui.AiAnalysisSkeletonList
+import com.cndrih.aigaming.ui.ProviderModelsSkeleton
 import java.util.concurrent.Executors
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Pets
@@ -171,15 +178,26 @@ private fun SportsApp() {
     var showNotifications by rememberSaveable { mutableStateOf(false) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showMarketSheet by rememberSaveable { mutableStateOf(false) }
+    var showAnalyzeSheet by rememberSaveable { mutableStateOf(false) }
+    var isGeneratingAi by rememberSaveable { mutableStateOf(false) }
+    var aiStatusMessage by rememberSaveable { mutableStateOf("") }
+    var aiStatusIsError by rememberSaveable { mutableStateOf(false) }
     var selectedMarket by rememberSaveable { mutableStateOf("Match Winner") }
+    var generatedPredictions by remember(context) {
+        mutableStateOf(GeneratedPredictionStore.load(context))
+    }
     val stateHolder = rememberSaveableStateHolder()
 
     val selectedSport = Sport.entries.firstOrNull { it.name == selectedSportName } ?: Sport.ALL
     val activeTab = MainTab.entries.firstOrNull { it.name == activeTabName } ?: MainTab.HOME
-    val selectedPrediction = PreviewPredictions.all.firstOrNull { it.id == selectedPredictionId }
-    val filteredPredictions = remember(selectedSportName, sortMode) {
-        val filtered = if (selectedSport == Sport.ALL) PreviewPredictions.all
-        else PreviewPredictions.all.filter { it.sport == selectedSport }
+    val allPredictions = remember(generatedPredictions) {
+        generatedPredictions + PreviewPredictions.all
+    }
+    val selectedPrediction = allPredictions.firstOrNull { it.id == selectedPredictionId }
+    val pendingPrediction = allPredictions.firstOrNull { it.id == pendingPredictionId }
+    val filteredPredictions = remember(selectedSportName, sortMode, generatedPredictions) {
+        val filtered = if (selectedSport == Sport.ALL) allPredictions
+        else allPredictions.filter { it.sport == selectedSport }
         when (sortMode) {
             "Highest preview confidence" -> filtered.sortedByDescending { it.confidence }
             else -> filtered
@@ -187,11 +205,12 @@ private fun SportsApp() {
     }
 
     BackHandler(
-        enabled = selectedPredictionId != null || showDisclaimer || showNotifications || showFilterSheet || showMarketSheet
+        enabled = selectedPredictionId != null || showDisclaimer || showNotifications || showFilterSheet || showMarketSheet || showAnalyzeSheet
     ) {
         when {
             showMarketSheet -> showMarketSheet = false
             showFilterSheet -> showFilterSheet = false
+            showAnalyzeSheet -> showAnalyzeSheet = false
             showNotifications -> showNotifications = false
             showDisclaimer -> showDisclaimer = false
             selectedPredictionId != null -> selectedPredictionId = null
@@ -257,6 +276,10 @@ private fun SportsApp() {
                             onSportSelected = { selectedSportName = it.name },
                             onFilter = { showFilterSheet = true },
                             onNotifications = { showNotifications = true },
+                            onAnalyze = { showAnalyzeSheet = true },
+                            isGeneratingAi = isGeneratingAi,
+                            aiStatusMessage = aiStatusMessage,
+                            aiStatusIsError = aiStatusIsError,
                             onPredictionSelected = {
                                 pendingPredictionId = it.id
                                 showDisclaimer = true
@@ -278,7 +301,11 @@ private fun SportsApp() {
             title = { Text("Prediction disclaimer", color = MainText, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "This screen currently contains fictional preview data. It is not a live event, verified analysis, betting advice or a promise of results.",
+                    if (pendingPrediction?.isAiGenerated == true) {
+                        "This is an AI-generated estimate based on user-supplied event data. The app does not independently verify the source, the model's confidence is uncalibrated, and no outcome is guaranteed."
+                    } else {
+                        "This is fictional preview content, not a live event or verified prediction. It is not betting advice and must not be treated as a real selection."
+                    },
                     color = MutedText
                 )
             },
@@ -286,6 +313,7 @@ private fun SportsApp() {
                 Button(
                     onClick = {
                         selectedPredictionId = pendingPredictionId
+                        selectedMarket = pendingPrediction?.recommendedMarket ?: "Match Winner"
                         pendingPredictionId = null
                         showDisclaimer = false
                     },
@@ -345,16 +373,57 @@ private fun SportsApp() {
             )
         }
     }
+
+    if (showAnalyzeSheet) {
+        AnalyzeEventBottomSheet(
+            onDismiss = { showAnalyzeSheet = false },
+            onSubmit = { event ->
+                showAnalyzeSheet = false
+                isGeneratingAi = true
+                aiStatusMessage = "Sending the supplied sports data to the selected AI model…"
+                aiStatusIsError = false
+                ProviderExecutor.execute {
+                    try {
+                        val provider = ProviderConfigStore.load(context)
+                        val generated = SportsAiPredictionService.generatePrediction(provider, event)
+                        val updated = listOf(generated) +
+                            GeneratedPredictionStore.load(context).filterNot { it.id == generated.id }
+                        GeneratedPredictionStore.save(context, updated)
+                        MainThreadHandler.post {
+                            generatedPredictions = updated
+                            selectedSportName = generated.sport.name
+                            activeTabName = MainTab.HOME.name
+                            isGeneratingAi = false
+                            aiStatusMessage = "Analysis generated by ${provider.providerName} · ${provider.model}. Review the supplied data source before relying on this estimate."
+                            aiStatusIsError = false
+                        }
+                    } catch (error: Exception) {
+                        MainThreadHandler.post {
+                            isGeneratingAi = false
+                            aiStatusMessage = error.message ?: "Unable to generate an AI analysis."
+                            aiStatusIsError = true
+                        }
+                    }
+                }
+            }
+        )
+    }
 }
 
 private fun sharePrediction(context: Context, prediction: SportsPrediction) {
-    val text = "AI Sports Predictions preview: " + prediction.eventName + " — " +
-        prediction.selection + ". Illustrative preview only; not a live prediction."
+    val text = if (prediction.isAiGenerated) {
+        "AI Sports Predictions analysis: ${prediction.eventName} — ${prediction.selection}. " +
+            "Provider: ${prediction.providerName}. Model: ${prediction.modelName}. " +
+            "Source supplied: ${prediction.dataSource}. AI estimate is uncalibrated; outcomes are uncertain."
+    } else {
+        "AI Sports Predictions sample preview: ${prediction.eventName} — ${prediction.selection}. " +
+            "Illustrative only; not a live prediction."
+    }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    context.startActivity(Intent.createChooser(intent, "Share preview"))
+    context.startActivity(Intent.createChooser(intent, if (prediction.isAiGenerated) "Share AI analysis" else "Share preview"))
 }
 
 @Composable
@@ -364,6 +433,10 @@ private fun HomeScreen(
     onSportSelected: (Sport) -> Unit,
     onFilter: () -> Unit,
     onNotifications: () -> Unit,
+    onAnalyze: () -> Unit,
+    isGeneratingAi: Boolean,
+    aiStatusMessage: String,
+    aiStatusIsError: Boolean,
     onPredictionSelected: (SportsPrediction) -> Unit
 ) {
     Column(
@@ -385,10 +458,18 @@ private fun HomeScreen(
         }
         Spacer(Modifier.height(14.dp))
         PreviewNotice()
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = onAnalyze,
+            modifier = Modifier.fillMaxWidth().height(49.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = AppBlack)
+        ) {
+            Text("＋  Analyse sports data with AI", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
         Spacer(Modifier.height(20.dp))
         SectionHeading("Featured sports", "Swipe to explore")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(PreviewPredictions.all) { prediction ->
+            items(predictions.take(8)) { prediction ->
                 FeaturedPredictionCard(prediction = prediction, onClick = { onPredictionSelected(prediction) })
             }
         }
@@ -407,18 +488,41 @@ private fun HomeScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
+        val aiPredictions = predictions.filter { it.isAiGenerated }
+        val previewPredictions = predictions.filterNot { it.isAiGenerated }
+
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Today's predictions", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("PREVIEW", color = AccentGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("AI analysed predictions", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("MODEL OUTPUT", color = AccentGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(10.dp))
-        if (predictions.isEmpty()) {
-            EmptyStateCard("No events match this filter", "Choose another sport or clear the filters.")
+        if (isGeneratingAi) {
+            AiAnalysisSkeletonList()
+        } else if (aiPredictions.isEmpty()) {
+            EmptyStateCard(
+                "No AI predictions yet",
+                "Add an event and its source statistics. The configured model will analyse the data before a result appears."
+            )
         } else {
-            predictions.forEach { prediction ->
+            aiPredictions.forEach { prediction ->
                 PredictionCard(prediction = prediction, onClick = { onPredictionSelected(prediction) })
                 Spacer(Modifier.height(12.dp))
             }
+        }
+        if (aiStatusMessage.isNotBlank()) {
+            Text(
+                aiStatusMessage,
+                color = if (aiStatusIsError) ErrorRed else MutedText,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            )
+        }
+        Spacer(Modifier.height(15.dp))
+        SectionHeading("Sample preview cards", "Fictional demo data")
+        previewPredictions.forEach { prediction ->
+            PredictionCard(prediction = prediction, onClick = { onPredictionSelected(prediction) })
+            Spacer(Modifier.height(12.dp))
         }
         Spacer(Modifier.height(18.dp))
         ResponsibleFooter()
@@ -502,7 +606,7 @@ private fun FeaturedPredictionCard(prediction: SportsPrediction, onClick: () -> 
                 modifier = Modifier.align(Alignment.BottomStart),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("View preview", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(if (prediction.isAiGenerated) "View analysis" else "View preview", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(5.dp))
                 Text("→", color = AccentGreen, fontWeight = FontWeight.Bold)
             }
@@ -541,10 +645,13 @@ private fun PredictionCard(prediction: SportsPrediction, onClick: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("ILLUSTRATIVE AI PICK", color = AccentGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.65.sp)
+                    Text(
+                        if (prediction.isAiGenerated) "AI-GENERATED ANALYSIS" else "ILLUSTRATIVE SAMPLE",
+                        color = AccentGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.65.sp
+                    )
                     Text(prediction.selection, color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
-                PreviewPill()
+                if (prediction.isAiGenerated) AiGeneratedPill() else PreviewPill()
             }
             Spacer(Modifier.height(9.dp))
             LinearProgressIndicator(
@@ -603,6 +710,13 @@ private fun PreviewPill() {
 }
 
 @Composable
+private fun AiGeneratedPill() {
+    Surface(shape = CircleShape, color = AccentGreen.copy(alpha = 0.18f)) {
+        Text("AI RESULT", color = AccentGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+    }
+}
+
+@Composable
 private fun PredictionDetailsScreen(
     prediction: SportsPrediction,
     selectedMarket: String,
@@ -638,16 +752,19 @@ private fun PredictionDetailsScreen(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(prediction.competition, color = MutedText, fontSize = 11.sp)
-                        Text(prediction.eventName, color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(prediction.eventName, color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     }
-                    PreviewPill()
+                    if (prediction.isAiGenerated) AiGeneratedPill() else PreviewPill()
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(prediction.venue + "  ·  " + prediction.eventTime, color = MutedText, fontSize = 11.sp)
                 Divider(color = DividerDark, modifier = Modifier.padding(vertical = 13.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("ILLUSTRATIVE SELECTION", color = AccentGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                        Text(
+                            if (prediction.isAiGenerated) "AI-GENERATED SELECTION" else "ILLUSTRATIVE SELECTION",
+                            color = AccentGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
+                        )
                         Text(prediction.selection, color = MainText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         Text(prediction.predictedOutcome, color = MutedText, fontSize = 11.sp)
                     }
@@ -660,7 +777,11 @@ private fun PredictionDetailsScreen(
                     color = AccentGreen,
                     trackColor = DividerDark
                 )
-                Text("Preview confidence only · not calibrated against verified outcomes", color = MutedText, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
+                Text(
+                    if (prediction.isAiGenerated) "AI estimate · not calibrated against verified outcomes"
+                    else "Sample value only · not a real probability",
+                    color = MutedText, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp)
+                )
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -701,10 +822,40 @@ private fun PredictionDetailsScreen(
         ExpandableInfoCard("Key insights", prediction.insights, true)
         ExpandableInfoCard("Recent performance", listOf("Verified historical results have not been connected.", "This preview does not calculate a real form trend." ))
         ExpandableInfoCard("Head-to-head statistics", listOf("No verified head-to-head dataset is available.", "Connect an authorised sports data source to populate this section."))
-        ExpandableInfoCard("Event analysis", listOf("Venue: " + prediction.venue, "Scheduled time: " + prediction.eventTime, "Event and participant details are illustrative."))
-        ExpandableInfoCard("AI reasoning summary", listOf(prediction.explanation, "The production model must disclose missing inputs and source freshness."))
+        ExpandableInfoCard(
+            "Event analysis",
+            listOf("Venue: " + prediction.venue, "Scheduled time: " + prediction.eventTime,
+                if (prediction.isAiGenerated) "Submitted data source: " + prediction.dataSource
+                else "This is fictional sample event data.")
+        )
+        ExpandableInfoCard(
+            "AI reasoning summary",
+            listOf(
+                prediction.explanation,
+                if (prediction.isAiGenerated) "Provider: ${prediction.providerName} · Model: ${prediction.modelName}. Model confidence is uncalibrated."
+                else "No AI model generated this sample preview."
+            )
+        )
+        if (prediction.isAiGenerated) {
+            ExpandableInfoCard(
+                "Data provenance",
+                listOf(
+                    "Source submitted by user: ${prediction.dataSource}",
+                    if (prediction.sourceReference.isBlank()) "No source URL was supplied."
+                    else "Source reference: ${prediction.sourceReference}",
+                    "The app checks input format but does not independently verify the source."
+                )
+            )
+        }
         ExpandableInfoCard("Betting tips", listOf(prediction.alternative, "Compare prices and settlement rules before making any decision."))
-        ExpandableInfoCard("Conditions that invalidate this preview", listOf(prediction.invalidation, "Do not use this sample card to place a wager."))
+        ExpandableInfoCard(
+            "Conditions that invalidate this analysis",
+            listOf(
+                prediction.invalidation,
+                if (prediction.isAiGenerated) "Treat this output as an uncalibrated AI estimate, not a guaranteed result."
+                else "Do not use this sample card to place a wager."
+            )
+        )
         Spacer(Modifier.height(12.dp))
         ResponsibleFooter()
         Spacer(Modifier.height(20.dp))
@@ -1170,6 +1321,10 @@ private fun ProviderSettingsCard() {
                     if (selectedModel.isBlank()) "No model selected yet" else "Selected model: $selectedModel",
                     color = AccentGreen, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
                 )
+            }
+            if (fetching) {
+                Spacer(Modifier.height(9.dp))
+                ProviderModelsSkeleton()
             }
             if (models.isNotEmpty()) {
                 Text("${models.size} model(s) fetched from provider", color = MutedText, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
