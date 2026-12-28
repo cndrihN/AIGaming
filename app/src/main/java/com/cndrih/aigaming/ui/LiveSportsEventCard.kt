@@ -51,6 +51,7 @@ private val LiveCard = Color(0xFFFFFFFF)
 private val LiveText = Color(0xFF20252B)
 private val LiveMuted = Color(0xFF667085)
 private val LiveGreen = Color(0xFF218A49)
+private val LiveTrack = Color(0xFFE8EAED)
 
 @Composable
 private fun LiveShimmerLine(modifier: Modifier, radius: RoundedCornerShape = RoundedCornerShape(8.dp)) {
@@ -142,7 +143,7 @@ fun LiveSportsEventCard(
                         progress = { prediction.confidence / 100f },
                         modifier = Modifier.fillMaxWidth().padding(top = 7.dp).height(5.dp),
                         color = LiveGreen,
-                        trackColor = LiveBorder
+                        trackColor = LiveTrack
                     )
                     Text("Uncalibrated AI estimate · tap for full analysis", color = LiveMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 5.dp))
                 }
