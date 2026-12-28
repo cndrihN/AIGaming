@@ -106,6 +106,7 @@ import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sports
 import androidx.compose.material.icons.outlined.SportsSoccer
+import androidx.compose.material3.ExperimentalMaterial3Api
 
 private val AppBlack = Color(0xFF000000)
 private val CardDark = Color(0xFF171717)
@@ -157,6 +158,7 @@ private fun AISportsTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SportsApp() {
     val context = LocalContext.current
