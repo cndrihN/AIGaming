@@ -1,6 +1,5 @@
 package com.cndrih.aigaming.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,12 +41,12 @@ import androidx.compose.material3.Icon
 import com.cndrih.aigaming.data.SportsDataConfig
 import com.cndrih.aigaming.data.SportsDataConfigStore
 
-private val Background = Color(0xFF171717)
-private val Foreground = Color.White
-private val Muted = Color(0xFFAAAAAA)
-private val Green = Color(0xFF39E75F)
-private val Border = Color(0xFF303030)
-private val Red = Color(0xFFEF5350)
+private val Background = Color(0xFFFFFFFF)
+private val Foreground = Color(0xFF20252B)
+private val Muted = Color(0xFF667085)
+private val Green = Color(0xFF218A49)
+private val Border = Color(0xFFE3E7EB)
+private val Red = Color(0xFFC62828)
 
 @Composable
 fun SportsDataProviderSettingsCard() {
@@ -75,7 +74,6 @@ fun SportsDataProviderSettingsCard() {
     Card(
         colors = CardDefaults.cardColors(containerColor = Background),
         shape = RoundedCornerShape(19.dp),
-        border = BorderStroke(1.dp, Border),
         elevation = CardDefaults.cardElevation(
             defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp,
             hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp

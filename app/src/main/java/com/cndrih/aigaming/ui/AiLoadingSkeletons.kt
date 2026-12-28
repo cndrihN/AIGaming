@@ -32,10 +32,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val ShimmerBase = Color(0xFF202020)
-private val ShimmerHighlight = Color(0xFF343434)
-private val SkeletonCard = Color(0xFF171717)
-private val SkeletonStroke = Color(0xFF303030)
+private val ShimmerBase = Color(0xFFE5E8EC)
+private val ShimmerHighlight = Color(0xFFF7F8FA)
+private val SkeletonCard = Color(0xFFFFFFFF)
 
 @Composable
 private fun rememberCardShimmer(): Brush {
@@ -68,7 +67,7 @@ private fun ShimmerBlock(
 fun AiAnalysisSkeletonList() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("AI is analysing the event data", color = Color(0xFFAAAAAA))
+            Text("AI is analysing the event data", color = Color(0xFF667085))
             Spacer(Modifier.width(8.dp))
             ShimmerBlock(Modifier.size(9.dp), CircleShape)
         }
@@ -84,7 +83,6 @@ fun PredictionCardSkeleton() {
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = SkeletonCard),
         shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, SkeletonStroke),
         elevation = CardDefaults.cardElevation(
             defaultElevation = 1.dp,
             pressedElevation = 1.dp,

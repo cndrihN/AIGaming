@@ -51,11 +51,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -130,28 +129,32 @@ import androidx.compose.material.icons.outlined.Sports
 import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.material3.ExperimentalMaterial3Api
 
-private val AppBlack = Color(0xFF000000)
-private val CardDark = Color(0xFF171717)
-private val CardRaised = Color(0xFF222222)
-private val BottomBarDark = Color(0xFF151515)
-private val AccentGreen = Color(0xFF39E75F)
-private val AccentGreenDark = Color(0xFF21C955)
-private val MainText = Color(0xFFFFFFFF)
-private val MutedText = Color(0xFFAAAAAA)
-private val DividerDark = Color(0xFF303030)
-private val WarningYellow = Color(0xFFFFC107)
-private val ErrorRed = Color(0xFFEF5350)
+private val AppBlack = Color(0xFFF6F7F9)
+private val CardDark = Color(0xFFFFFFFF)
+private val CardRaised = Color(0xFFF0F2F4)
+private val BottomBarDark = Color(0xFFFFFFFF)
+private val AccentGreen = Color(0xFF218A49)
+private val AccentGreenDark = Color(0xFF176B37)
+private val MainText = Color(0xFF20252B)
+private val MutedText = Color(0xFF667085)
+private val DividerDark = Color(0xFFE3E7EB)
+private val WarningYellow = Color(0xFF9A6700)
+private val ErrorRed = Color(0xFFC62828)
+private val OnAccent = Color(0xFF102619)
+private val ChipSelected = Color(0xFF343A40)
+private val ChipUnselected = Color(0xFFE8EAED)
+private val ChipText = Color(0xFF343A40)
 private val ProviderExecutor = Executors.newSingleThreadExecutor()
 private val MainThreadHandler = Handler(Looper.getMainLooper())
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.BLACK
-        window.navigationBarColor = android.graphics.Color.BLACK
-        WindowCompat.setDecorFitsSystemWindows(window, true)
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = false
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = true
 
         setContent {
             AISportsTheme {
@@ -163,11 +166,11 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AISportsTheme(content: @Composable () -> Unit) {
-    val scheme = androidx.compose.material3.darkColorScheme(
+    val scheme = androidx.compose.material3.lightColorScheme(
         primary = AccentGreen,
-        onPrimary = AppBlack,
+        onPrimary = OnAccent,
         secondary = AccentGreenDark,
-        onSecondary = AppBlack,
+        onSecondary = OnAccent,
         background = AppBlack,
         onBackground = MainText,
         surface = CardDark,
@@ -335,26 +338,57 @@ private fun SportsApp() {
                     tonalElevation = 0.dp,
                     windowInsets = WindowInsets.navigationBars
                 ) {
-                    MainTab.entries.forEach { tab ->
-                        val icon = when (tab) {
-                            MainTab.HOME -> Icons.Outlined.Home
-                            MainTab.STATS -> Icons.Outlined.BarChart
-                            MainTab.STRATEGIES -> Icons.Outlined.Lightbulb
-                            MainTab.SETTINGS -> Icons.Outlined.Settings
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MainTab.entries.forEach { tab ->
+                            val icon = when (tab) {
+                                MainTab.HOME -> Icons.Outlined.Home
+                                MainTab.STATS -> Icons.Outlined.BarChart
+                                MainTab.STRATEGIES -> Icons.Outlined.Lightbulb
+                                MainTab.SETTINGS -> Icons.Outlined.Settings
+                            }
+                            val selected = activeTab == tab
+                            Box(
+                                modifier = Modifier.weight(1f).height(64.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) AccentGreen.copy(alpha = 0.13f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable { activeTabName = tab.name }
+                                        .padding(
+                                            horizontal = if (selected) 7.dp else 12.dp,
+                                            vertical = 9.dp
+                                        ),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        icon,
+                                        contentDescription = tab.label,
+                                        tint = if (selected) AccentGreen else MutedText,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    if (selected) {
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            tab.label,
+                                            color = AccentGreen,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        NavigationBarItem(
-                            selected = activeTab == tab,
-                            onClick = { activeTabName = tab.name },
-                            icon = { androidx.compose.material3.Icon(icon, contentDescription = tab.label) },
-                            label = { Text(tab.label, fontSize = 11.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = AccentGreen,
-                                selectedTextColor = AccentGreen,
-                                indicatorColor = AccentGreen.copy(alpha = 0.13f),
-                                unselectedIconColor = MutedText,
-                                unselectedTextColor = MutedText
-                            )
-                        )
                     }
                 }
             }
@@ -435,7 +469,7 @@ private fun SportsApp() {
                         pendingPredictionId = null
                         showDisclaimer = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = AppBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = OnAccent)
                 ) { Text("Continue", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
@@ -507,6 +541,32 @@ private fun sharePrediction(context: Context, prediction: SportsPrediction) {
         putExtra(Intent.EXTRA_TEXT, text)
     }
     context.startActivity(Intent.createChooser(intent, if (prediction.isAiGenerated) "Share AI analysis" else "Share preview"))
+}
+
+
+@Composable
+private fun AppFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        leadingIcon = leadingIcon,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = ChipUnselected,
+            labelColor = ChipText,
+            iconColor = ChipText,
+            selectedContainerColor = ChipSelected,
+            selectedLabelColor = Color.White,
+            selectedLeadingIconColor = Color.White,
+            selectedTrailingIconColor = Color.White
+        ),
+        border = null
+    )
 }
 
 @Composable
@@ -601,13 +661,11 @@ private fun HomeScreen(
         SectionHeading("Select sport", "5 categories")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Sport.entries) { sport ->
-                FilterChip(
+                AppFilterChip(
                     selected = selectedSport == sport,
                     onClick = { onSportSelected(sport) },
                     label = { Text(if (sport == Sport.ALL) "All" else sport.label) },
-                    leadingIcon = {
-                        SportGlyph(sport, size = 15.dp)
-                    }
+                    leadingIcon = { SportGlyph(sport, size = 15.dp) }
                 )
             }
         }
@@ -659,7 +717,7 @@ private fun PreviewNotice() {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(15.dp))
-            .background(Color(0xFF102516))
+            .background(Color(0xFFEDF8F0))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -667,7 +725,7 @@ private fun PreviewNotice() {
         Spacer(Modifier.width(9.dp))
         Text(
             "Preview mode · Sample events and confidence values are illustrative, not live predictions.",
-            color = Color(0xFFD5F5DC),
+            color = Color(0xFF285238),
             fontSize = 11.sp,
             lineHeight = 15.sp
         )
@@ -683,7 +741,6 @@ private fun FeaturedPredictionCard(prediction: SportsPrediction, onClick: () -> 
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = CardRaised),
-        border = BorderStroke(1.dp, DividerDark),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Box(Modifier.fillMaxSize().padding(15.dp)) {
@@ -720,7 +777,6 @@ private fun PredictionCard(prediction: SportsPrediction, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = CardDark),
-        border = BorderStroke(1.dp, DividerDark),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
@@ -837,8 +893,6 @@ private fun PredictionDetailsScreen(
         Card(
             colors = CardDefaults.cardColors(containerColor = CardRaised),
             shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, DividerDark)
-        ,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -881,10 +935,8 @@ private fun PredictionDetailsScreen(
         }
         Spacer(Modifier.height(14.dp))
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF142319)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF7EF)),
             shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, AccentGreen.copy(alpha = 0.35f))
-        ,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -964,8 +1016,6 @@ private fun ExpandableInfoCard(title: String, items: List<String>, initiallyExpa
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
         colors = CardDefaults.cardColors(containerColor = CardDark),
         shape = RoundedCornerShape(17.dp),
-        border = BorderStroke(1.dp, DividerDark)
-    ,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column {
@@ -1005,9 +1055,9 @@ private fun StatsScreen() {
         PreviewNotice()
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            FilterChip(selected = true, onClick = {}, label = { Text("All sports") })
-            FilterChip(selected = false, onClick = {}, label = { Text("30 days") })
-            FilterChip(selected = false, onClick = {}, label = { Text("3 months") })
+            AppFilterChip(selected = true, onClick = {}, label = { Text("All sports") })
+            AppFilterChip(selected = false, onClick = {}, label = { Text("30 days") })
+            AppFilterChip(selected = false, onClick = {}, label = { Text("3 months") })
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1053,8 +1103,6 @@ private fun StatTile(title: String, value: String, subtitle: String, modifier: M
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = CardDark),
         shape = RoundedCornerShape(17.dp),
-        border = BorderStroke(1.dp, DividerDark)
-    ,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column(Modifier.padding(12.dp)) {
@@ -1077,7 +1125,6 @@ private fun EmptyChartCard(title: String, message: String) {
     Card(
         colors = CardDefaults.cardColors(containerColor = CardDark),
         shape = RoundedCornerShape(19.dp),
-        border = BorderStroke(1.dp, DividerDark),
         modifier = Modifier.fillMaxWidth()
     ,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
@@ -1099,7 +1146,7 @@ private fun StrategiesScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         ScreenHeading("Betting Strategies", "Learn markets, odds and risk management")
         Spacer(Modifier.height(14.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF18251A)), shape = RoundedCornerShape(19.dp),
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEDF7F0)), shape = RoundedCornerShape(19.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
             Column(Modifier.padding(15.dp)) {
@@ -1121,7 +1168,7 @@ private fun StrategiesScreen() {
         SectionHeading("Choose a sport", "Sport-specific learning")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Sport.entries) { sport ->
-                FilterChip(
+                AppFilterChip(
                     selected = selectedSport == sport,
                     onClick = { selectedSportName = sport.name },
                     label = { Text(if (sport == Sport.ALL) "All" else sport.label) }
@@ -1146,8 +1193,6 @@ private fun StrategyCard(strategy: BettingStrategy) {
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
         colors = CardDefaults.cardColors(containerColor = CardDark),
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, DividerDark)
-    ,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column {
@@ -1224,7 +1269,7 @@ private fun SettingsScreen() {
             Divider(color = DividerDark)
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Dark mode", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Light mode", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("Always enabled", color = MutedText, fontSize = 10.sp)
                 }
                 PreviewPill()
@@ -1343,7 +1388,6 @@ private fun ProviderSettingsCard() {
     Card(
         colors = CardDefaults.cardColors(containerColor = CardDark),
         shape = RoundedCornerShape(19.dp),
-        border = BorderStroke(1.dp, DividerDark),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp, focusedElevation = 1.dp, hoveredElevation = 1.dp, draggedElevation = 1.dp, disabledElevation = 1.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {

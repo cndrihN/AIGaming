@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -47,11 +46,11 @@ import com.cndrih.aigaming.data.PredictionState
 import com.cndrih.aigaming.data.SportsEventEntity
 import com.cndrih.aigaming.domain.Sport
 
-private val DetailBg = Color(0xFF171717)
-private val DetailText = Color.White
-private val DetailMuted = Color(0xFFAAAAAA)
-private val DetailGreen = Color(0xFF39E75F)
-private val DetailLine = Color(0xFF303030)
+private val DetailBg = Color(0xFFFFFFFF)
+private val DetailText = Color(0xFF20252B)
+private val DetailMuted = Color(0xFF667085)
+private val DetailGreen = Color(0xFF218A49)
+private val DetailLine = Color(0xFFE3E7EB)
 
 @Composable
 fun LiveSportsEventDetailsScreen(
@@ -78,7 +77,6 @@ fun LiveSportsEventDetailsScreen(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = DetailBg),
             shape = RoundedCornerShape(19.dp),
-            border = BorderStroke(1.dp, DetailLine),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
             Column(Modifier.padding(16.dp)) {
@@ -103,7 +101,6 @@ fun LiveSportsEventDetailsScreen(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = DetailBg),
             shape = RoundedCornerShape(19.dp),
-            border = BorderStroke(1.dp, DetailLine),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
             Column(Modifier.padding(16.dp)) {
@@ -142,7 +139,7 @@ fun LiveSportsEventDetailsScreen(
                     }
                     entity.predictionStatus == PredictionState.FAILED -> {
                         Text("The last AI request could not be completed. The app will retry automatically after its retry interval.", color = DetailMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 9.dp))
-                        entity.predictionError?.let { Text(it, color = Color(0xFFEF5350), fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)) }
+                        entity.predictionError?.let { Text(it, color = Color(0xFFC62828), fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)) }
                     }
                     else -> {
                         Text("The event is saved. AI analysis is running in the background. This section will fill automatically when the model responds.", color = DetailMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 9.dp))
@@ -165,7 +162,6 @@ fun LiveSportsEventDetailsScreen(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = DetailBg),
             shape = RoundedCornerShape(19.dp),
-            border = BorderStroke(1.dp, DetailLine),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
             Column(Modifier.padding(15.dp)) {
@@ -205,7 +201,7 @@ private fun LiveDetailShimmer(modifier: Modifier) {
         label = "detail-shimmer-offset"
     )
     val brush = Brush.linearGradient(
-        colors = listOf(Color(0xFF202020), Color(0xFF3A3A3A), Color(0xFF202020)),
+        colors = listOf(Color(0xFFE5E8EC), Color(0xFFF7F8FA), Color(0xFFE5E8EC)),
         start = Offset(offset, 0f),
         end = Offset(offset + 280f, 48f)
     )

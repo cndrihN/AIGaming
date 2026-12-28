@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,11 +47,10 @@ import com.cndrih.aigaming.data.PredictionState
 import com.cndrih.aigaming.data.SportsEventEntity
 import com.cndrih.aigaming.domain.Sport
 
-private val LiveCard = Color(0xFF171717)
-private val LiveText = Color.White
-private val LiveMuted = Color(0xFFAAAAAA)
-private val LiveGreen = Color(0xFF39E75F)
-private val LiveBorder = Color(0xFF303030)
+private val LiveCard = Color(0xFFFFFFFF)
+private val LiveText = Color(0xFF20252B)
+private val LiveMuted = Color(0xFF667085)
+private val LiveGreen = Color(0xFF218A49)
 
 @Composable
 private fun LiveShimmerLine(modifier: Modifier, radius: RoundedCornerShape = RoundedCornerShape(8.dp)) {
@@ -68,7 +66,7 @@ private fun LiveShimmerLine(modifier: Modifier, radius: RoundedCornerShape = Rou
     )
     val brush = remember(shift) {
         Brush.linearGradient(
-            colors = listOf(Color(0xFF202020), Color(0xFF383838), Color(0xFF202020)),
+            colors = listOf(Color(0xFFE5E8EC), Color(0xFFF7F8FA), Color(0xFFE5E8EC)),
             start = Offset(shift, 0f),
             end = Offset(shift + 230f, 48f)
         )
@@ -94,7 +92,6 @@ fun LiveSportsEventCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
         colors = CardDefaults.cardColors(containerColor = LiveCard),
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, LiveBorder),
         elevation = CardDefaults.cardElevation(
             defaultElevation = 1.dp,
             pressedElevation = 1.dp,
@@ -157,7 +154,7 @@ fun LiveSportsEventCard(
                     Text("Add an OpenAI-compatible provider in Settings to enable automatic analysis.", color = LiveMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 entity.predictionStatus == PredictionState.FAILED -> {
-                    Text("AI ANALYSIS TEMPORARILY UNAVAILABLE", color = Color(0xFFEF5350), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("AI ANALYSIS TEMPORARILY UNAVAILABLE", color = Color(0xFFC62828), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Text("Automatic retry is scheduled. The event data remains available.", color = LiveMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 else -> {
